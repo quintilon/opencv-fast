@@ -11,8 +11,21 @@
 #include <opencv2/imgproc.hpp>
 #include <opencv2/geometry/2d.hpp>
 
+#include "nms_rank.hpp"
+#include "nms_spatial.hpp"
+
 namespace cv { namespace dnn {
 CV__DNN_INLINE_NS_BEGIN
+
+template <class Box>
+static void axisNMS(const std::vector<Box>& boxes, const std::vector<float>& scores,
+                    float score_threshold, float nms_threshold, float eta,
+                    int top_k, std::vector<int>& indices)
+{
+    std::vector<std::pair<float, int>> ranked;
+    nms_ranking::rank(scores, score_threshold, top_k, ranked);
+    nms_spatial::exactAxisSuppress(boxes, ranked, nms_threshold, eta, indices, rectOverlap<Box>);
+}
 
 void NMSBoxes(const std::vector<Rect>& bboxes, const std::vector<float>& scores,
                           const float score_threshold, const float nms_threshold,
@@ -20,7 +33,7 @@ void NMSBoxes(const std::vector<Rect>& bboxes, const std::vector<float>& scores,
 {
     CV_Assert_N(bboxes.size() == scores.size(), score_threshold >= 0,
         nms_threshold >= 0, eta > 0);
-    NMSFast_(bboxes, scores, score_threshold, nms_threshold, eta, top_k, indices, rectOverlap);
+    axisNMS(bboxes, scores, score_threshold, nms_threshold, eta, top_k, indices);
 }
 
 void NMSBoxes(const std::vector<Rect2d>& bboxes, const std::vector<float>& scores,
@@ -29,7 +42,7 @@ void NMSBoxes(const std::vector<Rect2d>& bboxes, const std::vector<float>& score
 {
     CV_Assert_N(bboxes.size() == scores.size(), score_threshold >= 0,
         nms_threshold >= 0, eta > 0);
-    NMSFast_(bboxes, scores, score_threshold, nms_threshold, eta, top_k, indices, rectOverlap);
+    axisNMS(bboxes, scores, score_threshold, nms_threshold, eta, top_k, indices);
 }
 
 static inline float rotatedRectIOU(const RotatedRect& a, const RotatedRect& b)
@@ -89,7 +102,7 @@ static inline void NMSBoxesBatchedImpl(const std::vector<Rect_t>& bboxes,
         );
     }
 
-    NMSFast_(bboxes_offset, scores, score_threshold, nms_threshold, eta, top_k, indices, rectOverlap);
+    axisNMS(bboxes_offset, scores, score_threshold, nms_threshold, eta, top_k, indices);
 }
 
 void NMSBoxesBatched(const std::vector<Rect>& bboxes,
