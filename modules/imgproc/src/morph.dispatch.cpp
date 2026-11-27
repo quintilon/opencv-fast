@@ -978,6 +978,68 @@ static bool ocl_morphOp(InputArray _src, OutputArray _dst, InputArray _kernel,
 
 #endif
 
+static bool tightMorphImage(const cv::Mat& m) {
+    return m.dims == 2 && m.type() == CV_8UC1 && m.isContinuous() &&
+           !m.isSubmatrix() && m.step[0] == static_cast<std::size_t>(m.cols);
+}
+
+static bool overlapMorphStorage(const cv::Mat& a, const cv::Mat& b) {
+    if (a.empty() || b.empty()) return false;
+    const auto start = [](const cv::Mat& m) { return reinterpret_cast<std::uintptr_t>(m.datastart); };
+    const auto end = [](const cv::Mat& m) { return reinterpret_cast<std::uintptr_t>(m.dataend); };
+    return start(a) < end(b) && start(b) < end(a);
+}
+
+// Recheck the current element on every call. A reusable Mat can change its
+// support in place, including between calls with the same data pointer.
+static int recognizeMorphShape(const cv::Mat& kernel) {
+    const int k = kernel.rows, r = k / 2;
+    if (k < 7 || k > 255 || !(k & 1) || kernel.cols != k || !tightMorphImage(kernel)) return -1;
+    const bool cross = kernel.ptr<unsigned char>(r - 1)[r - 1] == 0;
+    if (kernel.ptr<uchar>(0)[0] || (cross && k < 15)) return -1;
+    for (int y = 0; y < k; ++y) {
+        const int dy = y - r;
+        const int half = cross ? (dy == 0 ? r : 0)
+                               : detail::canonicalEllipseRadius(r, dy);
+        const auto* p = kernel.ptr<unsigned char>(y);
+        for (int x = 0; x < k; ++x) {
+            const bool active = x >= r - half && x <= r + half;
+            if (static_cast<bool>(p[x]) != active) return -1;
+        }
+    }
+    return cross ? cv::MORPH_CROSS : cv::MORPH_ELLIPSE;
+}
+
+static bool tryFlatShape(const Mat& src, Mat& dst, const Mat& kernel, Point anchor,
+                         int iterations, int borderType, const Scalar& borderValue, int op)
+{
+    // Keep HAL implementations ahead of the built-in CPU fast path. Stringifying
+    // the resolved macros also handles vendor function-like macro replacements.
+    if (std::strcmp(CVAUX_STR(cv_hal_morph_stateless), "hal_ni_morph_stateless") != 0 ||
+        std::strcmp(CVAUX_STR(cv_hal_morphInit), "hal_ni_morphInit") != 0)
+        return false;
+    const int k = kernel.rows;
+    if (k < 7 || k > 255 || !(k & 1) || k != kernel.cols || iterations != 1 ||
+        borderType != BORDER_CONSTANT || src.total() < 256000 ||
+        !tightMorphImage(src) || !tightMorphImage(dst) ||
+        src.cols > INT_MAX - 512 || src.rows > INT_MAX - 512 ||
+        src.total() > static_cast<size_t>(PTRDIFF_MAX) ||
+        (anchor != Point(-1, -1) && anchor != Point(k / 2, k / 2)) ||
+        borderValue != morphologyDefaultBorderValue() || !useOptimized() ||
+        !checkHardwareSupport(CV_CPU_AVX2) ||
+        overlapMorphStorage(src, dst) || overlapMorphStorage(kernel, dst))
+        return false;
+    const int shape = recognizeMorphShape(kernel);
+    if (shape < 0)
+        return false;
+    // The largest small-ellipse row ring holds 60 rows. Avoid oversized
+    // scratch buffers and keep its product representable on 32-bit targets.
+    if (shape == MORPH_ELLIPSE && k <= 15 && src.cols > (64 * 1024 * 1024) / 60)
+        return false;
+    CV_CPU_DISPATCH(flatShape8u, (src.ptr(), dst.ptr(), src.cols, src.rows, k, op, shape),
+                    CV_CPU_DISPATCH_MODES_ALL);
+}
+
 static void morphOp( int op, InputArray _src, OutputArray _dst,
                      InputArray _kernel,
                      Point anchor, int iterations,
@@ -1022,6 +1084,10 @@ static void morphOp( int op, InputArray _src, OutputArray _dst,
     Mat src = _src.getMat();
     _dst.create( src.size(), src.type() );
     Mat dst = _dst.getMat();
+
+    if (_src.isMat() && _dst.isMat() &&
+        tryFlatShape(src, dst, kernel, anchor, iterations, borderType, borderValue, op))
+        return;
 
     Point s_ofs;
     Size s_wsz(src.cols, src.rows);
@@ -1226,6 +1292,10 @@ void morphologyEx( InputArray _src, OutputArray _dst, int op,
     Mat src = _src.getMat(), temp;
     _dst.create(src.size(), src.type());
     Mat dst = _dst.getMat();
+
+    if ((op == MORPH_OPEN || op == MORPH_CLOSE) && _src.isMat() && _dst.isMat() &&
+        tryFlatShape(src, dst, kernel, anchor, iterations, borderType, borderValue, op))
+        return;
 
 #if !IPP_DISABLE_MORPH_ADV
     //CV_IPP_RUN_FAST(ipp_morphologyEx(op, src, dst, kernel, anchor, iterations, borderType, borderValue));

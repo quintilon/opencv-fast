@@ -42,8 +42,17 @@
 
 #include "precomp.hpp"
 #include <limits.h>
+#include <algorithm>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <vector>
+#include <array>
+#include <cstdint>
+#include <cstddef>
 #include "opencv2/core/hal/intrin.hpp"
 #include "filter.hpp"
+#include "morph.shape.radius.hpp"
 
 /****************************************************************************************\
                      Basic Morphological Operations: Erosion & Dilation
@@ -52,11 +61,14 @@
 namespace cv {
 CV_CPU_OPTIMIZATION_NAMESPACE_BEGIN
 // forward declarations
+bool flatShape8u(const uchar* src, uchar* dst, int w, int h, int k, int op, int shape);
 Ptr<BaseRowFilter> getMorphologyRowFilter(int op, int type, int ksize, int anchor);
 Ptr<BaseColumnFilter> getMorphologyColumnFilter(int op, int type, int ksize, int anchor);
 Ptr<BaseFilter> getMorphologyFilter(int op, int type, const Mat& kernel, Point anchor);
 
 #ifndef CV_CPU_OPTIMIZATION_DECLARATIONS_ONLY
+
+#include "morph.shape.simd.hpp"
 
 namespace {
 template<typename T> struct MinOp
