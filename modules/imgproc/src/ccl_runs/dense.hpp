@@ -183,6 +183,16 @@ class Workspace {
             auto off=_mm256_cmpeq_epi32(_mm256_and_si256(bits8,bits),_mm256_setzero_si256());
             _mm256_storeu_si256(reinterpret_cast<__m256i*>(dst+i),_mm256_andnot_si256(off,v));
         }
+#elif defined(__SSE2__)
+        const __m128i positions = _mm_setr_epi32(1, 2, 4, 8);
+        const __m128i value = _mm_set1_epi32(label);
+        const __m128i zero = _mm_setzero_si128();
+        for (; i + 4 <= n; i += 4)
+        {
+            const __m128i bits = _mm_set1_epi32(static_cast<int>((mask >> i) & 0xf));
+            const __m128i off = _mm_cmpeq_epi32(_mm_and_si128(bits, positions), zero);
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + i), _mm_andnot_si128(off, value));
+        }
 #endif
         for(;i<n;++i) dst[i]=((mask>>i)&1)?label:0;
     }
