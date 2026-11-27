@@ -1,6 +1,7 @@
 // Included inside the CPU optimization namespace of morph.simd.hpp.
 #if CV_AVX2
 #include "morph.large.ellipse.simd.hpp"
+#include "morph.ellipse.certificate.simd.hpp"
 namespace flat_shape {
 using Byte = unsigned char;
 
@@ -242,8 +243,12 @@ template<bool Dilate> void pass(const Byte* src, Byte* dst, int w, int h, int k,
     else if (k == 9) small_ellipse<9,3,Dilate>(src, dst, w, h);
     else if (k == 11) small_ellipse<11,3,Dilate>(src, dst, w, h);
     else if (k == 15) small_ellipse<15,4,Dilate>(src, dst, w, h);
-    else if (w >= 192 && h >= (k + 1) / 2 && ellipse_strips::supports(k))
-        ellipse_strips::select<!Dilate>(src, dst, w, h, k);
+    else if (w >= 192 && h >= (k + 1) / 2 && ellipse_strips::supports(k)) {
+        if ((k == 63 || k == 127) && w >= 384 && h >= k && w <= INT_MAX / 64 && h <= INT_MAX / 64)
+            gate::select<!Dilate>(src, dst, w, h, k);
+        else
+            ellipse_strips::select<!Dilate>(src, dst, w, h, k);
+    }
     else ellipse<Dilate>(src, dst, w, h, k);
 }
 }
