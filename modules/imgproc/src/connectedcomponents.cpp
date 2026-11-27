@@ -5752,6 +5752,8 @@ namespace cv{
 }
 
 // Simple wrapper to ensure binary and source compatibility (ABI)
+#include "ccl_runs/dispatch.hpp"
+
 int cv::connectedComponents(InputArray img_, OutputArray _labels, int connectivity, int ltype){
     return cv::connectedComponents(img_, _labels, connectivity, ltype, CCL_DEFAULT);
 }
@@ -5759,6 +5761,8 @@ int cv::connectedComponents(InputArray img_, OutputArray _labels, int connectivi
 int cv::connectedComponents(InputArray img_, OutputArray _labels, int connectivity, int ltype, int ccltype){
     const cv::Mat img = img_.getMat();
     CV_Assert(!img.empty());
+    const int fast = ccl_dispatch::run(img, _labels, nullptr, nullptr, connectivity, ltype, ccltype);
+    if (fast >= 0) return fast;
     _labels.create(img.size(), CV_MAT_DEPTH(ltype));
     cv::Mat labels = _labels.getMat();
     connectedcomponents::NoOp sop;
@@ -5785,6 +5789,8 @@ int cv::connectedComponentsWithStats(InputArray img_, OutputArray _labels, Outpu
 {
     const cv::Mat img = img_.getMat();
     CV_Assert(!img.empty());
+    const int fast = ccl_dispatch::run(img, _labels, &statsv, &centroids, connectivity, ltype, ccltype);
+    if (fast >= 0) return fast;
     _labels.create(img.size(), CV_MAT_DEPTH(ltype));
     cv::Mat labels = _labels.getMat();
     connectedcomponents::CCStatsOp sop(statsv, centroids);
