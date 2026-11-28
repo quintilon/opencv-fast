@@ -70,8 +70,10 @@ PERF_TEST_P(ConnectedComponents, connectedComponents_8u_with_stats,
     SANITY_CHECK_NOTHING();
 }
 
-enum { CCL_SCATTERED_86400, CCL_NEAR_CAP, CCL_NOISE_LATE, CCL_NOISE_INTERIOR };
-CV_ENUM(ConnectedComponentsRunBudget, CCL_SCATTERED_86400, CCL_NEAR_CAP, CCL_NOISE_LATE, CCL_NOISE_INTERIOR)
+enum { CCL_SCATTERED_86400, CCL_NEAR_CAP, CCL_NOISE_LATE, CCL_NOISE_INTERIOR,
+       CCL_VGA_ABOVE_OLD_CAP, CCL_VGA_ABOVE_PROBE_TARGET, CCL_VGA_EXACT_CAP, CCL_VGA_EXACT_CAP_PLUS_ONE, CCL_VGA_EARLY_REJECT };
+CV_ENUM(ConnectedComponentsRunBudget, CCL_SCATTERED_86400, CCL_NEAR_CAP, CCL_NOISE_LATE, CCL_NOISE_INTERIOR,
+        CCL_VGA_ABOVE_OLD_CAP, CCL_VGA_ABOVE_PROBE_TARGET, CCL_VGA_EXACT_CAP, CCL_VGA_EXACT_CAP_PLUS_ONE, CCL_VGA_EARLY_REJECT)
 
 typedef TestBaseWithParam<ConnectedComponentsRunBudget> ConnectedComponentsBudget;
 
@@ -80,8 +82,36 @@ PERF_TEST_P(ConnectedComponentsBudget, connectedComponents_8u_with_stats_run_bud
 {
     const int pattern = GetParam();
     const bool noise = pattern == CCL_NOISE_LATE || pattern == CCL_NOISE_INTERIOR;
-    Mat mask = Mat::zeros(noise ? sz2160p : sz1080p, CV_8U);
-    if (pattern == CCL_SCATTERED_86400)
+    const bool smallBoundary = pattern == CCL_VGA_EXACT_CAP || pattern == CCL_VGA_EXACT_CAP_PLUS_ONE;
+    const bool small = smallBoundary || pattern == CCL_VGA_ABOVE_OLD_CAP ||
+                       pattern == CCL_VGA_ABOVE_PROBE_TARGET || pattern == CCL_VGA_EARLY_REJECT;
+    Mat mask = Mat::zeros(small ? szVGA : (noise ? sz2160p : sz1080p), CV_8U);
+    if (smallBoundary)
+    {
+        // 160 rows give exactly 51,200 runs, with four band rows in the probe.
+        for (int y = 64; y < 224; ++y)
+        {
+            uchar* row = mask.ptr<uchar>(y);
+            for (int x = y % 2; x < mask.cols; x += 2)
+                row[x] = 255;
+        }
+        if (pattern == CCL_VGA_EXACT_CAP_PLUS_ONE)
+            mask.at<uchar>(mask.rows - 1, 0) = 255;
+    }
+    else if (small)
+    {
+        // Shift stripes on alternating rows. Splitting a stripe in the last row adds one run.
+        const int spacing = pattern == CCL_VGA_ABOVE_OLD_CAP ? 16 : (pattern == CCL_VGA_ABOVE_PROBE_TARGET ? 8 : 4);
+        for (int y = 0; y < mask.rows; ++y)
+        {
+            uchar* row = mask.ptr<uchar>(y);
+            for (int x = 2 * (y % 2); x < mask.cols; x += spacing)
+                std::fill(row + x, row + x + spacing / 2, 255);
+        }
+        if (pattern != CCL_VGA_EARLY_REJECT)
+            mask.at<uchar>(mask.rows - 1, 3) = 0;
+    }
+    else if (pattern == CCL_SCATTERED_86400)
     {
         // Select 80 distinct pixels of the same parity per row, for exactly 86,400 runs.
         RNG rng(29789);

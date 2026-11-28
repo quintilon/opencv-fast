@@ -885,7 +885,9 @@ static void checkSparseRunsROI(const Mat1b& mask, int expectedCount, bool checkB
         mask, reference16, referenceStats, referenceCentroids, 8, CV_16U, CCL_SPAGHETTI);
     reference16.convertTo(referenceLabels, CV_32S);
     if (expectedCount > 0)
+    {
         ASSERT_EQ(expectedCount, referenceCount);
+    }
 
     if (checkBlockOrder)
     {
@@ -976,17 +978,18 @@ TEST(Imgproc_ConnectedComponents, sparse_runs_roi)
                     mask(y, x) = 1;
             checkSparseRunsROI(mask, countNonZero(mask) + 1, false);
 
-            // Check the exact run budget and overflow near the end of a strided image.
-            const int runLimit = static_cast<int>(mask.total() / 16);
-            const int runsPerRow = (size.width + 1) / 2;
-            const int firstRow = size.height - 1 - 2 * (runLimit / runsPerRow);
+            // Below the probe's size floor, exercise the exact area / 8 budget.
+            const int runLimit = static_cast<int>(mask.total() / 8);
+            const int runsPerRow = size.width / 8;
             mask.setTo(0);
-            for (int run = 0; run <= runLimit; ++run)
-            {
-                mask(firstRow + 2 * (run / runsPerRow), 2 * (run % runsPerRow)) = 255;
-                if (run == runLimit - 1 || run == runLimit)
-                    checkSparseRunsROI(mask, run + 2, false);
-            }
+            for (int y = 0; y < size.height; ++y)
+                for (int run = 0; run < runsPerRow; ++run)
+                    mask(y, 8 * run + 4 * (y % 2)) = 255;
+            for (int extra = 0; extra < runLimit - runsPerRow * size.height; ++extra)
+                mask(2 * extra, size.width - 1) = 255;
+            checkSparseRunsROI(mask, runLimit + 1, false);
+            mask(size.height - 1, size.width - 2) = 255;
+            checkSparseRunsROI(mask, runLimit + 2, false);
 
             // Dense input with a single 8-connected foreground component.
             for (int y = 0; y < size.height; ++y)
@@ -994,7 +997,32 @@ TEST(Imgproc_ConnectedComponents, sparse_runs_roi)
                     mask(y, x) = ((x + y) % 2 == 0) ? 255 : 0;
             checkSparseRunsROI(mask, 2, false);
         }
+
+        // Exercise the minimum probe width and height and the dimensions just below them.
+        for (const Size size : {Size(64, 2048), Size(63, 2081), Size(8192, 16), Size(8739, 15)})
+        {
+            SCOPED_TRACE(cv::format("size=%dx%d, threads=%d", size.width, size.height, threads));
+            Mat1b storage(size.height + 4, size.width + 11, uchar(255));
+            Mat1b mask = storage(Rect(3, 2, size.width, size.height));
+            mask.setTo(0);
+            mask(0, 0) = 255;
+            mask(Rect(size.width - 3, size.height - 3, 3, 3)).setTo(128);
+            checkSparseRunsROI(mask, 3, false);
+        }
     }
+
+    setNumThreads(1);
+    Mat1b storage(292, 523, uchar(255));
+    Mat1b mask = storage(Rect(3, 2, 512, 288));
+    mask.setTo(0);
+    // The 96-row band contributes 24,576 runs, exactly area / 6. The probe
+    // samples four of these rows, so the exact count decides both cases.
+    for (int y = 56; y < 152; ++y)
+        for (int x = y % 2; x < mask.cols; x += 2)
+            mask(y, x) = 255;
+    checkSparseRunsROI(mask, 2, false);
+    mask(mask.rows - 1, mask.cols - 1) = 255;
+    checkSparseRunsROI(mask, 3, false);
 }
 
 TEST(Imgproc_ConnectedComponents, sparse_runs_absolute_cap)
@@ -1006,27 +1034,34 @@ TEST(Imgproc_ConnectedComponents, sparse_runs_absolute_cap)
     } threadScope;
     setNumThreads(1);
 
-    Mat1b storage(1029, 1036, uchar(255));
-    Mat1b mask = storage(Rect(3, 2, 1025, 1025));
-    mask.setTo(0);
-    // Each of the first 1024 rows adds 64 runs to the same 64 components.
-    for (int x = 0; x < 1024; x += 16)
-        mask(Rect(x, 0, 5, 1024)).setTo(7);
-
-    for (int extra : {0, 1})
+    for (const Size size : {Size(1024, 640), Size(1025, 1025)})
     {
-        SCOPED_TRACE(extra);
-        mask(1024, 1024) = static_cast<uchar>(extra);
-        Mat reference16, referenceLabels, referenceStats, referenceCentroids;
-        ASSERT_EQ(65 + extra, connectedComponentsWithStats(
-            mask, reference16, referenceStats, referenceCentroids, 8, CV_16U, CCL_SPAGHETTI));
-        reference16.convertTo(referenceLabels, CV_32S);
+        Mat1b storage(size.height + 4, size.width + 11, uchar(255));
+        Mat1b mask = storage(Rect(3, 2, size.width, size.height));
+        mask.setTo(0);
+        const int spacing = size.height < 1024 ? 8 : 16;
+        const int stripes = 1024 / spacing;
+        // Place 65,536 runs in aligned stripes that pass both probe sizes.
+        for (int x = 0; x < 1024; x += spacing)
+            mask(Rect(x, 0, 5, 65536 / stripes)).setTo(7);
 
-        Mat labels, stats, centroids;
-        ASSERT_EQ(65 + extra, connectedComponentsWithStats(mask, labels, stats, centroids, 8, CV_32S, CCL_SPAGHETTI));
-        EXPECT_EQ(0, countNonZero(referenceLabels != labels));
-        EXPECT_EQ(0, countNonZero(referenceStats != stats));
-        EXPECT_EQ(0, countNonZero(referenceCentroids != centroids));
+        for (int extra : {0, 1})
+        {
+            SCOPED_TRACE(cv::format("size=%dx%d, extra=%d", size.width, size.height, extra));
+            mask(size.height - 1, size.width - 1) = static_cast<uchar>(extra);
+            const int expectedCount = stripes + 1 + extra;
+            Mat reference16, referenceLabels, referenceStats, referenceCentroids;
+            ASSERT_EQ(expectedCount, connectedComponentsWithStats(
+                mask, reference16, referenceStats, referenceCentroids, 8, CV_16U, CCL_SPAGHETTI));
+            reference16.convertTo(referenceLabels, CV_32S);
+
+            Mat labels, stats, centroids;
+            ASSERT_EQ(expectedCount, connectedComponentsWithStats(
+                mask, labels, stats, centroids, 8, CV_32S, CCL_SPAGHETTI));
+            EXPECT_EQ(0, countNonZero(referenceLabels != labels));
+            EXPECT_EQ(0, countNonZero(referenceStats != stats));
+            EXPECT_EQ(0, countNonZero(referenceCentroids != centroids));
+        }
     }
 }
 
