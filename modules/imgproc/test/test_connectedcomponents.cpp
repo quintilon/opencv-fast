@@ -977,12 +977,13 @@ TEST(Imgproc_ConnectedComponents, sparse_runs_roi)
             checkSparseRunsROI(mask, countNonZero(mask) + 1, false);
 
             // Check the exact run budget and overflow near the end of a strided image.
-            const int runLimit = static_cast<int>(mask.total() / 64);
+            const int runLimit = static_cast<int>(mask.total() / 16);
             const int runsPerRow = (size.width + 1) / 2;
+            const int firstRow = size.height - 1 - 2 * (runLimit / runsPerRow);
             mask.setTo(0);
             for (int run = 0; run <= runLimit; ++run)
             {
-                mask(size.height - 11 + 2 * (run / runsPerRow), 2 * (run % runsPerRow)) = 255;
+                mask(firstRow + 2 * (run / runsPerRow), 2 * (run % runsPerRow)) = 255;
                 if (run == runLimit - 1 || run == runLimit)
                     checkSparseRunsROI(mask, run + 2, false);
             }
@@ -993,6 +994,39 @@ TEST(Imgproc_ConnectedComponents, sparse_runs_roi)
                     mask(y, x) = ((x + y) % 2 == 0) ? 255 : 0;
             checkSparseRunsROI(mask, 2, false);
         }
+    }
+}
+
+TEST(Imgproc_ConnectedComponents, sparse_runs_absolute_cap)
+{
+    struct ThreadScope
+    {
+        const int previous = getNumThreads();
+        ~ThreadScope() { setNumThreads(previous); }
+    } threadScope;
+    setNumThreads(1);
+
+    Mat1b storage(1029, 1036, uchar(255));
+    Mat1b mask = storage(Rect(3, 2, 1025, 1025));
+    mask.setTo(0);
+    // Each of the first 1024 rows adds 64 runs to the same 64 components.
+    for (int x = 0; x < 1024; x += 16)
+        mask(Rect(x, 0, 5, 1024)).setTo(7);
+
+    for (int extra : {0, 1})
+    {
+        SCOPED_TRACE(extra);
+        mask(1024, 1024) = static_cast<uchar>(extra);
+        Mat reference16, referenceLabels, referenceStats, referenceCentroids;
+        ASSERT_EQ(65 + extra, connectedComponentsWithStats(
+            mask, reference16, referenceStats, referenceCentroids, 8, CV_16U, CCL_SPAGHETTI));
+        reference16.convertTo(referenceLabels, CV_32S);
+
+        Mat labels, stats, centroids;
+        ASSERT_EQ(65 + extra, connectedComponentsWithStats(mask, labels, stats, centroids, 8, CV_32S, CCL_SPAGHETTI));
+        EXPECT_EQ(0, countNonZero(referenceLabels != labels));
+        EXPECT_EQ(0, countNonZero(referenceStats != stats));
+        EXPECT_EQ(0, countNonZero(referenceCentroids != centroids));
     }
 }
 

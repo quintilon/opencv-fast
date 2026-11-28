@@ -347,13 +347,61 @@ namespace cv{
         return x;
     }
 
-    // Check both budgets before committing any work to the sparse labeler.
-    static int countSparseRuns(const Mat& img, size_t runLimit, size_t foregroundLimit)
+    // Fixed integer mixing keeps the sample reproducible without a regular pixel grid.
+    static inline uint32_t probeJitter(uint32_t index)
+    {
+        uint32_t value = index + 314159U;
+        value = (value ^ (value >> 16)) * 0x7feb352dU;
+        value = (value ^ (value >> 15)) * 0x846ca68bU;
+        return value ^ (value >> 16);
+    }
+
+    static inline unsigned countWindowStarts(const uchar* row, int begin, int end)
+    {
+        unsigned starts = 0;
+        if (begin == 0)
+        {
+            starts += row[0] != 0;
+            ++begin;
+        }
+        for (int x = begin; x < end; ++x)
+            starts += (row[x] != 0) & (row[x - 1] == 0);
+        return starts;
+    }
+
+    static bool rejectsProjectedRuns(const Mat& img, size_t pixels, size_t runLimit)
+    {
+        // Sample 8,192 possible run starts in windows distributed across the image.
+        const int rowStrata = 64, colStrata = 4, window = 32;
+        unsigned starts = 0;
+        for (int band = 0; band < rowStrata; ++band)
+        {
+            const int yBegin = int(int64(band) * img.rows / rowStrata);
+            const int yEnd = int(int64(band + 1) * img.rows / rowStrata);
+            const unsigned index = unsigned(band * (colStrata + 1));
+            const int y = yBegin + int(probeJitter(index) % unsigned(yEnd - yBegin));
+            const uchar* row = img.ptr<uchar>(y);
+            for (int stratum = 0; stratum < colStrata; ++stratum)
+            {
+                const int begin = int(int64(stratum) * img.cols / colStrata);
+                const int end = int(int64(stratum + 1) * img.cols / colStrata);
+                const int offset = int(probeJitter(index + 1 + unsigned(stratum)) % unsigned(end - begin));
+                const int first = std::min(window, end - begin - offset);
+                starts += countWindowStarts(row, begin + offset, begin + offset + first);
+                if (first != window)
+                    starts += countWindowStarts(row, begin, begin + window - first);
+            }
+        }
+        // Leave a 15% margin for sampling error before skipping the exact count.
+        return uint64(starts) * pixels * 100 >
+               uint64(runLimit) * rowStrata * colStrata * window * 115;
+    }
+
+    // Count exactly before reserving storage, including for masks the sample missed.
+    static int countSparseRuns(const Mat& img, size_t runLimit)
     {
         const int width = img.cols;
-        const int rowsPerCheck = divUp(4096, static_cast<unsigned>(width));
-        int rowsUntilCheck = rowsPerCheck;
-        size_t runs = 0, foreground = 0;
+        size_t runs = 0;
 #if CV_SIMD || CV_SIMD_SCALABLE
         const int lanes = VTraits<v_uint8>::vlanes();
         const v_uint8 zero = vx_setzero_u8();
@@ -363,7 +411,6 @@ namespace cv{
         {
             const uchar* row = img.ptr<uchar>(y);
             runs += row[0] != 0;
-            foreground += row[0] != 0;
             int x = 1;
 #if CV_SIMD || CV_SIMD_SCALABLE
             for (; x <= width - lanes; x += lanes)
@@ -373,26 +420,15 @@ namespace cv{
                     continue;
                 const v_uint8 starts = v_and(present, v_eq(vx_load(row + x - 1), zero));
                 runs += v_reduce_sum(v_and(starts, one));
-                foreground += v_reduce_sum(v_and(present, one));
             }
 #endif
             for (; x < width; ++x)
             {
                 const bool present = row[x] != 0;
                 runs += present && row[x - 1] == 0;
-                foreground += present;
             }
-            if (runs > runLimit || foreground > foregroundLimit)
+            if (runs > runLimit)
                 return -1;
-            if (--rowsUntilCheck == 0)
-            {
-                // Reject sustained fragmentation even if the whole-image budget
-                // would allow a longer scan through this prefix.
-                const size_t scannedPixels = (static_cast<size_t>(y) + 1) * width;
-                if (runs > scannedPixels / 48)
-                    return -1;
-                rowsUntilCheck = rowsPerCheck;
-            }
         }
         return static_cast<int>(runs);
     }
@@ -409,7 +445,12 @@ namespace cv{
         if (width < 64 || pixels < 32768 || pixels > INT_MAX)
             return 0;
 
-        const int runCount = countSparseRuns(img, std::min(pixels / 64, size_t(65536)), pixels / 5);
+        const size_t runLimit = std::min(pixels / 16, size_t(65536));
+        if (pixels >= 1024 * 1024 && width >= 128 && height >= 64 &&
+            rejectsProjectedRuns(img, pixels, runLimit))
+            return 0;
+
+        const int runCount = countSparseRuns(img, runLimit);
         if (runCount < 0)
             return 0;
 

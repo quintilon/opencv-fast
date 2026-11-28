@@ -70,4 +70,70 @@ PERF_TEST_P(ConnectedComponents, connectedComponents_8u_with_stats,
     SANITY_CHECK_NOTHING();
 }
 
+enum { CCL_SCATTERED_86400, CCL_NEAR_CAP, CCL_NOISE_LATE, CCL_NOISE_INTERIOR };
+CV_ENUM(ConnectedComponentsRunBudget, CCL_SCATTERED_86400, CCL_NEAR_CAP, CCL_NOISE_LATE, CCL_NOISE_INTERIOR)
+
+typedef TestBaseWithParam<ConnectedComponentsRunBudget> ConnectedComponentsBudget;
+
+PERF_TEST_P(ConnectedComponentsBudget, connectedComponents_8u_with_stats_run_budget,
+            ConnectedComponentsRunBudget::all())
+{
+    const int pattern = GetParam();
+    const bool noise = pattern == CCL_NOISE_LATE || pattern == CCL_NOISE_INTERIOR;
+    Mat mask = Mat::zeros(noise ? sz2160p : sz1080p, CV_8U);
+    if (pattern == CCL_SCATTERED_86400)
+    {
+        // Select 80 distinct pixels of the same parity per row, for exactly 86,400 runs.
+        RNG rng(29789);
+        for (int y = 0; y < mask.rows; ++y)
+        {
+            uchar* row = mask.ptr<uchar>(y);
+            const int parity = rng.uniform(0, 2);
+            int count = 0;
+            while (count < 80)
+            {
+                const int x = 2 * rng.uniform(0, mask.cols / 2) + parity;
+                if (row[x] == 0)
+                {
+                    row[x] = 255;
+                    ++count;
+                }
+            }
+        }
+    }
+    else if (pattern == CCL_NEAR_CAP)
+    {
+        // 60 runs per row, or 64,800 runs overall, with 50% foreground.
+        for (int x = 0; x < mask.cols; x += 32)
+            mask.colRange(x, x + 16).setTo(255);
+    }
+    else
+    {
+        // Translate the same 100 rows of noise between the bottom and interior.
+        const int end = pattern == CCL_NOISE_LATE ? mask.rows : 5 * mask.rows / 6;
+        Mat band = mask.rowRange(end - 100, end);
+        RNG rng(0);
+        rng.fill(band, RNG::UNIFORM, 0, 256);
+        compare(band, 128, band, CMP_LT);
+    }
+
+    struct ThreadScope
+    {
+        const int previous = getNumThreads();
+        ~ThreadScope() { setNumThreads(previous); }
+    } threadScope;
+    setNumThreads(1);
+    Mat labels, stats, centroids;
+    int nLabels = 0;
+    TEST_CYCLE() nLabels = connectedComponentsWithStats(mask, labels, stats, centroids, 8, CV_32S, CCL_DEFAULT);
+
+    ASSERT_GT(nLabels, 0);
+    EXPECT_EQ(nLabels, stats.rows);
+    EXPECT_EQ(nLabels, centroids.rows);
+    const int foreground = countNonZero(mask);
+    EXPECT_EQ(foreground, countNonZero(labels));
+    EXPECT_EQ(static_cast<int>(mask.total()) - foreground, stats.at<int>(0, CC_STAT_AREA));
+    SANITY_CHECK_NOTHING();
+}
+
 }} // namespace
