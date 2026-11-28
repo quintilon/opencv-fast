@@ -944,7 +944,7 @@ TEST(Imgproc_ConnectedComponents, sparse_runs_roi)
     for (int threads : {1, 4})
     {
         setNumThreads(threads);
-        for (const Size size : {Size(512, 136), Size(513, 137)})
+        for (const Size size : {Size(256, 128), Size(512, 136), Size(513, 137)})
         {
             SCOPED_TRACE(cv::format("size=%dx%d, threads=%d", size.width, size.height, threads));
             Mat1b storage(size.height + 4, size.width + 11, uchar(255));
@@ -978,7 +978,7 @@ TEST(Imgproc_ConnectedComponents, sparse_runs_roi)
                     mask(y, x) = 1;
             checkSparseRunsROI(mask, countNonZero(mask) + 1, false);
 
-            // Below the probe's size floor, exercise the exact area / 8 budget.
+            // Below the medium size tier, exercise the exact area / 8 budget.
             const int runLimit = static_cast<int>(mask.total() / 8);
             const int runsPerRow = size.width / 8;
             mask.setTo(0);
@@ -1036,14 +1036,18 @@ TEST(Imgproc_ConnectedComponents, dense_runs_roi)
 
     Mat1b storage(388, 523, uchar(255));
     Mat1b mask = storage(Rect(3, 2, 512, 384));
-    for (unsigned threshold : {218U, 230U, 243U})
+    for (const int height : {255, 256, 384})
     {
-        SCOPED_TRACE(threshold);
-        RNG rng(56051);
-        for (int y = 0; y < mask.rows; ++y)
-            for (int x = 0; x < mask.cols; ++x)
-                mask(y, x) = (rng.next() >> 24) < threshold ? 255 : 0;
-        checkSparseRunsROI(mask, 0, false);
+        Mat1b prefix = mask.rowRange(0, height);
+        for (unsigned threshold : {218U, 230U, 243U})
+        {
+            SCOPED_TRACE(cv::format("height=%d, threshold=%u", height, threshold));
+            RNG rng(56051);
+            for (int y = 0; y < prefix.rows; ++y)
+                for (int x = 0; x < prefix.cols; ++x)
+                    prefix(y, x) = (rng.next() >> 24) < threshold ? 255 : 0;
+            checkSparseRunsROI(prefix, 0, false);
+        }
     }
 
     mask.setTo(255);
@@ -1063,6 +1067,17 @@ TEST(Imgproc_ConnectedComponents, dense_runs_roi)
         for (int x = 0; x < mask.cols; x += 12)
             mask.row(y).colRange(x, std::min(x + 10, mask.cols)).setTo(y % 2 ? 37 : 255);
     checkSparseRunsROI(mask, 2 + (mask.cols - 1) / 12, false);
+    checkSparseRunsROI(mask.rowRange(0, 255), 2 + (mask.cols - 1) / 12, false);
+
+    // Stripes shifted by one pixel between rows stay coherent under 8-connectivity.
+    Mat1b shifted = mask.rowRange(0, 255);
+    for (int y = 1; y < shifted.rows; y += 2)
+    {
+        shifted.row(y).setTo(0);
+        for (int x = 1; x < shifted.cols; x += 12)
+            shifted.row(y).colRange(x, std::min(x + 10, shifted.cols)).setTo(37);
+    }
+    checkSparseRunsROI(shifted, 2 + (shifted.cols - 1) / 12, false);
 }
 
 TEST(Imgproc_ConnectedComponents, sparse_runs_absolute_cap)

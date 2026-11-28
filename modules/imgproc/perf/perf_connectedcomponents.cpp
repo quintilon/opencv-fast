@@ -73,11 +73,13 @@ PERF_TEST_P(ConnectedComponents, connectedComponents_8u_with_stats,
 enum { CCL_SCATTERED_86400, CCL_NEAR_CAP, CCL_NOISE_LATE, CCL_NOISE_INTERIOR,
        CCL_VGA_RUNS_19201, CCL_VGA_ABOVE_PROBE_TARGET, CCL_VGA_EXACT_CAP, CCL_VGA_EXACT_CAP_PLUS_ONE,
        CCL_VGA_EARLY_REJECT, CCL_VGA_RANDOM_85, CCL_VGA_RANDOM_90, CCL_VGA_RANDOM_95,
-       CCL_VGA_COHERENT_90, CCL_VGA_DENSE_STRIPES_19201, CCL_VGA_DENSE_STRIPES_PERIOD_12 };
+       CCL_VGA_COHERENT_90, CCL_VGA_DENSE_STRIPES_19201, CCL_VGA_DENSE_STRIPES_PERIOD_12,
+       CCL_RANDOM_90_BELOW_CUTOFF, CCL_RANDOM_90_AT_CUTOFF };
 CV_ENUM(ConnectedComponentsRunBudget, CCL_SCATTERED_86400, CCL_NEAR_CAP, CCL_NOISE_LATE, CCL_NOISE_INTERIOR,
         CCL_VGA_RUNS_19201, CCL_VGA_ABOVE_PROBE_TARGET, CCL_VGA_EXACT_CAP, CCL_VGA_EXACT_CAP_PLUS_ONE,
         CCL_VGA_EARLY_REJECT, CCL_VGA_RANDOM_85, CCL_VGA_RANDOM_90, CCL_VGA_RANDOM_95,
-        CCL_VGA_COHERENT_90, CCL_VGA_DENSE_STRIPES_19201, CCL_VGA_DENSE_STRIPES_PERIOD_12)
+        CCL_VGA_COHERENT_90, CCL_VGA_DENSE_STRIPES_19201, CCL_VGA_DENSE_STRIPES_PERIOD_12,
+        CCL_RANDOM_90_BELOW_CUTOFF, CCL_RANDOM_90_AT_CUTOFF)
 
 typedef TestBaseWithParam<ConnectedComponentsRunBudget> ConnectedComponentsBudget;
 
@@ -87,16 +89,24 @@ PERF_TEST_P(ConnectedComponentsBudget, connectedComponents_8u_with_stats_run_bud
     const int pattern = GetParam();
     const bool noise = pattern == CCL_NOISE_LATE || pattern == CCL_NOISE_INTERIOR;
     const bool smallBoundary = pattern == CCL_VGA_EXACT_CAP || pattern == CCL_VGA_EXACT_CAP_PLUS_ONE;
-    const bool randomDense = pattern == CCL_VGA_RANDOM_85 || pattern == CCL_VGA_RANDOM_90 || pattern == CCL_VGA_RANDOM_95;
+    const bool cutoff = pattern == CCL_RANDOM_90_BELOW_CUTOFF || pattern == CCL_RANDOM_90_AT_CUTOFF;
+    const bool randomDense = cutoff || pattern == CCL_VGA_RANDOM_85 || pattern == CCL_VGA_RANDOM_90 ||
+                             pattern == CCL_VGA_RANDOM_95;
     const bool coherentDense = pattern == CCL_VGA_COHERENT_90;
     const bool denseStripes = pattern == CCL_VGA_DENSE_STRIPES_19201 || pattern == CCL_VGA_DENSE_STRIPES_PERIOD_12;
     const bool small = smallBoundary || pattern == CCL_VGA_RUNS_19201 ||
                        pattern == CCL_VGA_ABOVE_PROBE_TARGET || pattern == CCL_VGA_EARLY_REJECT ||
                        randomDense || coherentDense || denseStripes;
-    Mat mask = Mat::zeros(small ? szVGA : (noise ? sz2160p : sz1080p), CV_8U);
+    Size size = small ? szVGA : (noise ? sz2160p : sz1080p);
+    if (cutoff)
+    {
+        // The 255-row mask is a prefix of the 256-row mask.
+        size = Size(512, pattern == CCL_RANDOM_90_BELOW_CUTOFF ? 255 : 256);
+    }
+    Mat mask = Mat::zeros(size, CV_8U);
     if (randomDense)
     {
-        const unsigned threshold = pattern == CCL_VGA_RANDOM_85 ? 218 : (pattern == CCL_VGA_RANDOM_90 ? 230 : 243);
+        const unsigned threshold = pattern == CCL_VGA_RANDOM_85 ? 218 : (pattern == CCL_VGA_RANDOM_95 ? 243 : 230);
         RNG rng(56051);
         for (int y = 0; y < mask.rows; ++y)
         {
