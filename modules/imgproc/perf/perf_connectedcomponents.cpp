@@ -114,7 +114,7 @@ PERF_TEST_P(ConnectedComponentsBudget, connectedComponents_8u_with_stats_run_bud
         Mat band = mask.rowRange(end - 100, end);
         RNG rng(0);
         rng.fill(band, RNG::UNIFORM, 0, 256);
-        compare(band, 128, band, CMP_LT);
+        cv::compare(band, 128, band, CMP_LT);
     }
 
     struct ThreadScope
