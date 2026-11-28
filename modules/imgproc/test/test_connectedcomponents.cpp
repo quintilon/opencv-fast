@@ -1025,6 +1025,42 @@ TEST(Imgproc_ConnectedComponents, sparse_runs_roi)
     checkSparseRunsROI(mask, 3, false);
 }
 
+TEST(Imgproc_ConnectedComponents, dense_runs_roi)
+{
+    struct ThreadScope
+    {
+        const int previous = getNumThreads();
+        ~ThreadScope() { setNumThreads(previous); }
+    } threadScope;
+    setNumThreads(1);
+
+    Mat1b storage(388, 523, uchar(255));
+    Mat1b mask = storage(Rect(3, 2, 512, 384));
+    for (unsigned threshold : {218U, 230U, 243U})
+    {
+        SCOPED_TRACE(threshold);
+        RNG rng(56051);
+        for (int y = 0; y < mask.rows; ++y)
+            for (int x = 0; x < mask.cols; ++x)
+                mask(y, x) = (rng.next() >> 24) < threshold ? 255 : 0;
+        checkSparseRunsROI(mask, 0, false);
+    }
+
+    mask.setTo(255);
+    mask.colRange(231, 282).setTo(0);
+    checkSparseRunsROI(mask, 3, false);
+
+    // Every 16-column period contributes one run, exactly area / 16.
+    mask.setTo(0);
+    for (int x = 0; x < mask.cols; x += 16)
+        mask.colRange(x, x + 14).setTo(255);
+    const int expectedCount = 1 + mask.cols / 16;
+    checkSparseRunsROI(mask, expectedCount, false);
+    // Splitting a run exceeds the exact cap without breaking connectivity.
+    mask(mask.rows - 1, 7) = 0;
+    checkSparseRunsROI(mask, expectedCount, false);
+}
+
 TEST(Imgproc_ConnectedComponents, sparse_runs_absolute_cap)
 {
     struct ThreadScope

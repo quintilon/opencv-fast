@@ -71,9 +71,11 @@ PERF_TEST_P(ConnectedComponents, connectedComponents_8u_with_stats,
 }
 
 enum { CCL_SCATTERED_86400, CCL_NEAR_CAP, CCL_NOISE_LATE, CCL_NOISE_INTERIOR,
-       CCL_VGA_ABOVE_OLD_CAP, CCL_VGA_ABOVE_PROBE_TARGET, CCL_VGA_EXACT_CAP, CCL_VGA_EXACT_CAP_PLUS_ONE, CCL_VGA_EARLY_REJECT };
+       CCL_VGA_RUNS_19201, CCL_VGA_ABOVE_PROBE_TARGET, CCL_VGA_EXACT_CAP, CCL_VGA_EXACT_CAP_PLUS_ONE,
+       CCL_VGA_EARLY_REJECT, CCL_VGA_RANDOM_85, CCL_VGA_RANDOM_90, CCL_VGA_RANDOM_95, CCL_VGA_COHERENT_90 };
 CV_ENUM(ConnectedComponentsRunBudget, CCL_SCATTERED_86400, CCL_NEAR_CAP, CCL_NOISE_LATE, CCL_NOISE_INTERIOR,
-        CCL_VGA_ABOVE_OLD_CAP, CCL_VGA_ABOVE_PROBE_TARGET, CCL_VGA_EXACT_CAP, CCL_VGA_EXACT_CAP_PLUS_ONE, CCL_VGA_EARLY_REJECT)
+        CCL_VGA_RUNS_19201, CCL_VGA_ABOVE_PROBE_TARGET, CCL_VGA_EXACT_CAP, CCL_VGA_EXACT_CAP_PLUS_ONE,
+        CCL_VGA_EARLY_REJECT, CCL_VGA_RANDOM_85, CCL_VGA_RANDOM_90, CCL_VGA_RANDOM_95, CCL_VGA_COHERENT_90)
 
 typedef TestBaseWithParam<ConnectedComponentsRunBudget> ConnectedComponentsBudget;
 
@@ -83,10 +85,29 @@ PERF_TEST_P(ConnectedComponentsBudget, connectedComponents_8u_with_stats_run_bud
     const int pattern = GetParam();
     const bool noise = pattern == CCL_NOISE_LATE || pattern == CCL_NOISE_INTERIOR;
     const bool smallBoundary = pattern == CCL_VGA_EXACT_CAP || pattern == CCL_VGA_EXACT_CAP_PLUS_ONE;
-    const bool small = smallBoundary || pattern == CCL_VGA_ABOVE_OLD_CAP ||
-                       pattern == CCL_VGA_ABOVE_PROBE_TARGET || pattern == CCL_VGA_EARLY_REJECT;
+    const bool randomDense = pattern == CCL_VGA_RANDOM_85 || pattern == CCL_VGA_RANDOM_90 || pattern == CCL_VGA_RANDOM_95;
+    const bool coherentDense = pattern == CCL_VGA_COHERENT_90;
+    const bool small = smallBoundary || pattern == CCL_VGA_RUNS_19201 ||
+                       pattern == CCL_VGA_ABOVE_PROBE_TARGET || pattern == CCL_VGA_EARLY_REJECT ||
+                       randomDense || coherentDense;
     Mat mask = Mat::zeros(small ? szVGA : (noise ? sz2160p : sz1080p), CV_8U);
-    if (smallBoundary)
+    if (randomDense)
+    {
+        const unsigned threshold = pattern == CCL_VGA_RANDOM_85 ? 218 : (pattern == CCL_VGA_RANDOM_90 ? 230 : 243);
+        RNG rng(56051);
+        for (int y = 0; y < mask.rows; ++y)
+        {
+            uchar* row = mask.ptr<uchar>(y);
+            for (int x = 0; x < mask.cols; ++x)
+                row[x] = (rng.next() >> 24) < threshold ? 255 : 0;
+        }
+    }
+    else if (coherentDense)
+    {
+        mask.setTo(255);
+        mask.colRange(288, 352).setTo(0);
+    }
+    else if (smallBoundary)
     {
         // 160 rows give exactly 51,200 runs, with four band rows in the probe.
         for (int y = 64; y < 224; ++y)
@@ -101,7 +122,7 @@ PERF_TEST_P(ConnectedComponentsBudget, connectedComponents_8u_with_stats_run_bud
     else if (small)
     {
         // Shift stripes on alternating rows. Splitting a stripe in the last row adds one run.
-        const int spacing = pattern == CCL_VGA_ABOVE_OLD_CAP ? 16 : (pattern == CCL_VGA_ABOVE_PROBE_TARGET ? 8 : 4);
+        const int spacing = pattern == CCL_VGA_RUNS_19201 ? 16 : (pattern == CCL_VGA_ABOVE_PROBE_TARGET ? 8 : 4);
         for (int y = 0; y < mask.rows; ++y)
         {
             uchar* row = mask.ptr<uchar>(y);

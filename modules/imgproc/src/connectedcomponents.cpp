@@ -356,25 +356,43 @@ namespace cv{
         return value ^ (value >> 16);
     }
 
-    static inline unsigned countWindowStarts(const uchar* row, int begin, int end)
+    struct RunProbe
     {
-        unsigned starts = 0;
+        unsigned starts, foreground, sites;
+
+        bool rejects(size_t pixels, size_t limit) const
+        {
+            // Leave a 15% margin for sampling error before skipping the exact count.
+            return uint64(starts) * pixels * 100 > uint64(limit) * sites * 115;
+        }
+    };
+
+    template<bool sampleForeground>
+    static inline void countRunWindow(const uchar* row, int begin, int end, RunProbe& probe)
+    {
         if (begin == 0)
         {
-            starts += row[0] != 0;
+            const bool present = row[0] != 0;
+            probe.starts += present;
+            if (sampleForeground)
+                probe.foreground += present;
             ++begin;
         }
         for (int x = begin; x < end; ++x)
-            starts += (row[x] != 0) & (row[x - 1] == 0);
-        return starts;
+        {
+            const bool present = row[x] != 0;
+            probe.starts += present & (row[x - 1] == 0);
+            if (sampleForeground)
+                probe.foreground += present;
+        }
     }
 
-    template<int rowStrata, int window>
-    static bool rejectsProjectedRuns(const Mat& img, size_t pixels, size_t runLimit)
+    template<int rowStrata, int window, bool sampleForeground>
+    static RunProbe sampleRuns(const Mat& img)
     {
         // Sample possible run starts in windows distributed across the image.
         const int colStrata = 4;
-        unsigned starts = 0;
+        RunProbe probe = {0, 0, rowStrata * colStrata * window};
         for (int band = 0; band < rowStrata; ++band)
         {
             const int yBegin = int(int64(band) * img.rows / rowStrata);
@@ -388,14 +406,12 @@ namespace cv{
                 const int end = int(int64(stratum + 1) * img.cols / colStrata);
                 const int offset = int(probeJitter(index + 1 + unsigned(stratum)) % unsigned(end - begin));
                 const int first = std::min(window, end - begin - offset);
-                starts += countWindowStarts(row, begin + offset, begin + offset + first);
+                countRunWindow<sampleForeground>(row, begin + offset, begin + offset + first, probe);
                 if (first != window)
-                    starts += countWindowStarts(row, begin, begin + window - first);
+                    countRunWindow<sampleForeground>(row, begin, begin + window - first, probe);
             }
         }
-        // Leave a 15% margin for sampling error before skipping the exact count.
-        return uint64(starts) * pixels * 100 >
-               uint64(runLimit) * rowStrata * colStrata * window * 115;
+        return probe;
     }
 
     // Count exactly before reserving storage, including for masks the sample missed.
@@ -469,16 +485,21 @@ namespace cv{
         const bool large = pixels >= 1024 * 1024;
         if (large)
         {
-            if (width >= 128 && height >= 64 && rejectsProjectedRuns<64, 32>(img, pixels, probeLimit))
+            if (width >= 128 && height >= 64 && sampleRuns<64, 32, false>(img).rejects(pixels, probeLimit))
                 return 0;
         }
         // Both probes sample at most 1/128 of the eligible image's pixels.
         else if (pixels >= 128 * 1024 && height >= 16)
         {
-            if (rejectsProjectedRuns<16, 16>(img, pixels, probeLimit))
+            const RunProbe probe = sampleRuns<16, 16, true>(img);
+            // Dense masks already require writing labels for most pixels. Allow
+            // fewer runs so the run bookkeeping is amortized over longer spans.
+            const bool dense = probe.foreground * 5 >= probe.sites * 4;
+            const size_t projectedLimit = dense ? pixels / 16 : probeLimit;
+            if (probe.rejects(pixels, projectedLimit))
                 return 0;
-            // Leave room for the exact count to admit masks near the probe threshold.
-            runLimit = std::min(pixels / 6, size_t(65536));
+            // Leave room for the exact count to admit other masks near the probe threshold.
+            runLimit = dense ? projectedLimit : std::min(pixels / 6, size_t(65536));
         }
 
 #if CV_SIMD || CV_SIMD_SCALABLE
