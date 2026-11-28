@@ -358,7 +358,7 @@ namespace cv{
 
     struct RunProbe
     {
-        unsigned starts, foreground, sites;
+        unsigned starts, foreground, disagreements, sites;
 
         bool rejects(size_t pixels, size_t limit) const
         {
@@ -367,14 +367,22 @@ namespace cv{
         }
     };
 
-    template<bool sampleForeground>
-    static inline void countRunWindow(const uchar* row, int begin, int end, RunProbe& probe)
+    enum RunProbeMode { RUN_STARTS, RUN_STARTS_AND_FOREGROUND, ROW_DISAGREEMENTS };
+
+    template<RunProbeMode mode>
+    static inline void countRunWindow(const uchar* row, const uchar* adjacent, int begin, int end, RunProbe& probe)
     {
+        if (mode == ROW_DISAGREEMENTS)
+        {
+            for (int x = begin; x < end; ++x)
+                probe.disagreements += (row[x] != 0) != (adjacent[x] != 0);
+            return;
+        }
         if (begin == 0)
         {
             const bool present = row[0] != 0;
             probe.starts += present;
-            if (sampleForeground)
+            if (mode == RUN_STARTS_AND_FOREGROUND)
                 probe.foreground += present;
             ++begin;
         }
@@ -382,17 +390,17 @@ namespace cv{
         {
             const bool present = row[x] != 0;
             probe.starts += present & (row[x - 1] == 0);
-            if (sampleForeground)
+            if (mode == RUN_STARTS_AND_FOREGROUND)
                 probe.foreground += present;
         }
     }
 
-    template<int rowStrata, int window, bool sampleForeground>
+    template<int rowStrata, int window, RunProbeMode mode>
     static RunProbe sampleRuns(const Mat& img)
     {
-        // Sample possible run starts in windows distributed across the image.
+        // Sample windows distributed across the image.
         const int colStrata = 4;
-        RunProbe probe = {0, 0, rowStrata * colStrata * window};
+        RunProbe probe = {0, 0, 0, rowStrata * colStrata * window};
         for (int band = 0; band < rowStrata; ++band)
         {
             const int yBegin = int(int64(band) * img.rows / rowStrata);
@@ -400,15 +408,16 @@ namespace cv{
             const unsigned index = unsigned(band * (colStrata + 1));
             const int y = yBegin + int(probeJitter(index) % unsigned(yEnd - yBegin));
             const uchar* row = img.ptr<uchar>(y);
+            const uchar* adjacent = mode == ROW_DISAGREEMENTS ? img.ptr<uchar>(y == 0 ? 1 : y - 1) : nullptr;
             for (int stratum = 0; stratum < colStrata; ++stratum)
             {
                 const int begin = int(int64(stratum) * img.cols / colStrata);
                 const int end = int(int64(stratum + 1) * img.cols / colStrata);
                 const int offset = int(probeJitter(index + 1 + unsigned(stratum)) % unsigned(end - begin));
                 const int first = std::min(window, end - begin - offset);
-                countRunWindow<sampleForeground>(row, begin + offset, begin + offset + first, probe);
+                countRunWindow<mode>(row, adjacent, begin + offset, begin + offset + first, probe);
                 if (first != window)
-                    countRunWindow<sampleForeground>(row, begin, begin + window - first, probe);
+                    countRunWindow<mode>(row, adjacent, begin, begin + window - first, probe);
             }
         }
         return probe;
@@ -485,21 +494,23 @@ namespace cv{
         const bool large = pixels >= 1024 * 1024;
         if (large)
         {
-            if (width >= 128 && height >= 64 && sampleRuns<64, 32, false>(img).rejects(pixels, probeLimit))
+            if (width >= 128 && height >= 64 && sampleRuns<64, 32, RUN_STARTS>(img).rejects(pixels, probeLimit))
                 return 0;
         }
-        // Both probes sample at most 1/128 of the eligible image's pixels.
+        // The run-start probes sample at most 1/128 of the eligible image's pixels.
         else if (pixels >= 128 * 1024 && height >= 16)
         {
-            const RunProbe probe = sampleRuns<16, 16, true>(img);
-            // Dense masks already require writing labels for most pixels. Allow
-            // fewer runs so the run bookkeeping is amortized over longer spans.
-            const bool dense = probe.foreground * 5 >= probe.sites * 4;
-            const size_t projectedLimit = dense ? pixels / 16 : probeLimit;
-            if (probe.rejects(pixels, projectedLimit))
+            const RunProbe probe = sampleRuns<16, 16, RUN_STARTS_AND_FOREGROUND>(img);
+            if (probe.rejects(pixels, probeLimit))
                 return 0;
-            // Leave room for the exact count to admit other masks near the probe threshold.
-            runLimit = dense ? projectedLimit : std::min(pixels / 6, size_t(65536));
+            // Dense masks with many runs can still be efficient when the same
+            // runs recur in adjacent rows. Check for vertical changes only here.
+            const bool dense = probe.foreground * 5 >= probe.sites * 4;
+            if (dense && probe.rejects(pixels, pixels / 16) &&
+                sampleRuns<16, 16, ROW_DISAGREEMENTS>(img).disagreements >= probe.starts)
+                return 0;
+            // Leave room for the exact count to admit masks near the probe threshold.
+            runLimit = std::min(pixels / 6, size_t(65536));
         }
 
 #if CV_SIMD || CV_SIMD_SCALABLE

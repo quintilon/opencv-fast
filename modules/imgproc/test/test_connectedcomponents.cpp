@@ -1050,15 +1050,19 @@ TEST(Imgproc_ConnectedComponents, dense_runs_roi)
     mask.colRange(231, 282).setTo(0);
     checkSparseRunsROI(mask, 3, false);
 
-    // Every 16-column period contributes one run, exactly area / 16.
+    // Coherent stripes with one extra run remain within the probe's margin.
     mask.setTo(0);
     for (int x = 0; x < mask.cols; x += 16)
         mask.colRange(x, x + 14).setTo(255);
-    const int expectedCount = 1 + mask.cols / 16;
-    checkSparseRunsROI(mask, expectedCount, false);
-    // Splitting a run exceeds the exact cap without breaking connectivity.
-    mask(mask.rows - 1, 7) = 0;
-    checkSparseRunsROI(mask, expectedCount, false);
+    mask(0, 3) = 0;
+    checkSparseRunsROI(mask, 1 + mask.cols / 16, false);
+
+    // Aligned runs recur between rows even when their nonzero values differ.
+    mask.setTo(0);
+    for (int y = 0; y < mask.rows; ++y)
+        for (int x = 0; x < mask.cols; x += 12)
+            mask.row(y).colRange(x, std::min(x + 10, mask.cols)).setTo(y % 2 ? 37 : 255);
+    checkSparseRunsROI(mask, 2 + (mask.cols - 1) / 12, false);
 }
 
 TEST(Imgproc_ConnectedComponents, sparse_runs_absolute_cap)
