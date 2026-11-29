@@ -1,0 +1,11 @@
+d06e7d785f8fd18e34477f7ef9469862b441a1c8cfff3f286be99667c6c690f4  source/modules/dnn/src/nms.inl.hpp
+6ed8ab4f27eaa8845831075ef93190dcab8461854eb419157001658c96ebd7ae  source/modules/dnn/test/test_nms.cpp
+f7e7897132f4499f66fca32266cc994123ac82714a0c4e15c478d14915f10487  build/bin/opencv_test_dnn
+1509caa64b8693e4240388b2a04ef7e81da550a4ab55f7cb10f5cb73eb2588d8  build/lib/libopencv_core.so.5.2.0
+f79d8689b59ad9f651ef6b591e6cbb969778e942617bc0ac684fb3179fe8eca3  build/lib/libopencv_dnn.so.5.2.0
+9168efcb8631f8f6951214851233cf77066d929b62a9aa54089861c7e7c43984  build/lib/libopencv_flann.so.5.2.0
+239eff8b336acf09988ae46cf8968ab0e11ef6016fdb4bd31b639274777753a0  build/lib/libopencv_geometry.so.5.2.0
+aa81a117bfff47d5beedb7605e896038c7fcfebd24032a561146f67a7c52c440  build/lib/libopencv_highgui.so.5.2.0
+a7eaa039d44363c1ae5d3bc62aa1a598a812a681d8981291254676ab5469e198  build/lib/libopencv_imgcodecs.so.5.2.0
+b841468f09c25afec88afa41517b9beef01cdb61e54a3902bfcbefc08d3a87b2  build/lib/libopencv_imgproc.so.5.2.0
+9fd77b65b282ae5ccac8d6963a7e41c8f7b81bdf446834fcc8aa73c3b0ac1fba  build/lib/libopencv_videoio.so.5.2.0

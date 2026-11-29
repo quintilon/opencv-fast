@@ -1,0 +1,57 @@
+diff --git a/modules/dnn/src/nms.inl.hpp b/modules/dnn/src/nms.inl.hpp
+index db1f8c4ddc..b17a0034bc 100644
+--- a/modules/dnn/src/nms.inl.hpp
++++ b/modules/dnn/src/nms.inl.hpp
+@@ -43,6 +43,21 @@ inline void GetMaxScoreIndex(const std::vector<float>& scores, const float thres
+         }
+     }
+ 
++    // A stable score sort breaks ties by input position. Use the same total
++    // order for both selection and sorting, including ties across the cutoff.
++    if (top_k > 0 && score_index_vec.size() >= 256 &&
++        static_cast<size_t>(top_k) <= score_index_vec.size() / 4)
++    {
++        const auto better = [](const std::pair<float, int>& a, const std::pair<float, int>& b) {
++            return a.first != b.first ? a.first > b.first : a.second < b.second;
++        };
++        const auto middle = score_index_vec.begin() + top_k;
++        std::nth_element(score_index_vec.begin(), middle, score_index_vec.end(), better);
++        std::sort(score_index_vec.begin(), middle, better);
++        score_index_vec.resize(top_k);
++        return;
++    }
++
+     // Sort the score pair according to the scores in descending order
+     std::stable_sort(score_index_vec.begin(), score_index_vec.end(),
+                      SortScorePairDescend<int>);
+diff --git a/modules/dnn/test/test_nms.cpp b/modules/dnn/test/test_nms.cpp
+index dab11cddba..959a68770f 100644
+--- a/modules/dnn/test/test_nms.cpp
++++ b/modules/dnn/test/test_nms.cpp
+@@ -38,6 +38,26 @@ TEST(NMS, Accuracy)
+         ASSERT_EQ(indices[i], ref_indices[i]);
+ }
+ 
++TEST(NMS, TopKPreservesTieOrder)
++{
++    std::vector<Rect> boxes;
++    for (int i = 0; i < 260; ++i)
++        boxes.emplace_back(2 * i, 0, 1, 1);
++    boxes[5] = boxes[6];
++
++    // Exactly 256 scores pass the threshold. Indices 4, 5 and 7 tie at the cutoff.
++    std::vector<float> scores(boxes.size(), 0.75f);
++    std::fill_n(scores.begin(), 4, 0.25f);
++    scores[6] = 0.9f;
++
++    std::vector<int> indices;
++    cv::dnn::NMSBoxes(boxes, scores, 0.25f, 0.5f, indices, 1.0f, 3);
++
++    // The top three candidates are 6, 4 and 5. Suppressing 5 must not admit 7.
++    const std::vector<int> expected = {6, 4};
++    EXPECT_EQ(expected, indices);
++}
++
+ TEST(BatchedNMS, Accuracy)
+ {
+     //reference results obtained using tf.image.non_max_suppression with iou_threshold=0.5
