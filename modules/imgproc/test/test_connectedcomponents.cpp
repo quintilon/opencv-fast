@@ -41,6 +41,7 @@
 //M*/
 
 #include "test_precomp.hpp"
+#include "../src/connectedcomponents_background.hpp"
 
 namespace opencv_test {
 namespace {
@@ -994,6 +995,18 @@ TEST(Imgproc_ConnectedComponents, sparse_runs_roi)
             checkSparseRunsROI(mask, 2, false);
         }
     }
+}
+
+TEST(Imgproc_ConnectedComponents, spaghetti_background_bounds_stay_inside_mask)
+{
+    // A search requested for an all-foreground ROI must ignore zeros in the parent.
+    Mat1b parent(5, 7, uchar(0));
+    Mat1b mask = parent(Rect(1, 1, 4, 3));
+    mask.setTo(255);
+    EXPECT_EQ(Rect(), cv::connectedcomponents::backgroundBounds(mask));
+
+    mask(2, 3) = 0;
+    EXPECT_EQ(Rect(3, 2, 1, 1), cv::connectedcomponents::backgroundBounds(mask));
 }
 
 TEST(Imgproc_ConnectedComponents, spaghetti_background_stats)
