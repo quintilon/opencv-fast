@@ -1,0 +1,9 @@
+8248b5b8204999cf013714b427eaa4d2c9e4db6d301a690184dbfeea2d1b5bee  variant-sources/ungated.hpp
+6f8f7d661433f2927ed0ad716233062d027fd339587ddf2bef18fc2ebb005ac1  variants/ungated/lib/libopencv_core.so.5.2.0
+328e48d7a856c27bb74fe35880af66ce9a1e8fb6cb5ac623bec1bb8d6d3374cc  variants/ungated/lib/libopencv_dnn.so.5.2.0
+ac45d5bb6b325eeb28a91d4e7ebd021d5b34eb85901011e720ef6dc6f11a675c  variants/ungated/lib/libopencv_flann.so.5.2.0
+178e033b002ef9a02310de48a0c9f784ff91db0a31a6e1f2fa8e12155d986893  variants/ungated/lib/libopencv_geometry.so.5.2.0
+fc802298e68d94749c5957ad95eb44bd7cf6d684074843322800f33232ab8dd8  variants/ungated/lib/libopencv_highgui.so.5.2.0
+05c95d2bd59b587fe2dc22168e2038e1bf1907ed7421012458694b160b4d3c55  variants/ungated/lib/libopencv_imgcodecs.so.5.2.0
+a16af1035b5f1bde78592d9f7d8ef5d5ce56723a9f11a5e86ba965bb348de408  variants/ungated/lib/libopencv_imgproc.so.5.2.0
+d006b908d85a049277d3f9ba8810379de5773e51bc16822a988af05eaedf529a  variants/ungated/lib/libopencv_videoio.so.5.2.0
