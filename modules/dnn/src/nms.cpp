@@ -14,13 +14,160 @@
 namespace cv { namespace dnn {
 CV__DNN_INLINE_NS_BEGIN
 
+namespace {
+
+static float integerRectOverlap(const Rect& a, const Rect& b)
+{
+    const int sum = a.area() + b.area();
+    if (sum <= 0)
+        return 1.f;  // jaccardDistance returns zero distance in this case.
+    const int64 width = std::min(int64(a.x) + a.width, int64(b.x) + b.width) -
+                        std::max(a.x, b.x);
+    const int64 height = std::min(int64(a.y) + a.height, int64(b.y) + b.height) -
+                         std::max(a.y, b.y);
+    if (width <= 0 || height <= 0)
+        return 0.f;
+    const double intersection = static_cast<double>(width * height);
+    // Preserve the rounding of rectOverlap, including equality at threshold.
+    return 1.f - static_cast<float>(1.0 - intersection / (sum - intersection));
+}
+
+// At IoU > 1/2, the intersection covers more than half of each rectangle's
+// area, hence more than half of its width and height. In particular the
+// retained rectangle's center must lie inside the candidate. Store each
+// retained center once. Hash collisions only add exact overlap tests.
+class RetainedCenters
+{
+    enum { buckets = 256 };
+    int heads[buckets];
+    std::vector<int> next;
+    int xshift, yshift;
+
+    static int shift(int extent)
+    {
+        int bits = 0;
+        while ((2 << bits) <= extent)
+            ++bits;
+        return bits;
+    }
+
+    static unsigned cell(int coord, int bits)
+    {
+        return static_cast<unsigned>(coord + (1 << 29)) >> bits;
+    }
+
+    static unsigned bucket(unsigned x, unsigned y)
+    {
+        return (x * 73u + y * 151u) % buckets;
+    }
+
+public:
+    static bool eligible(const Rect& r)
+    {
+        // Keep endpoints, area sums and coordinate differences representable.
+        return r.width > 0 && r.height > 0 && r.width <= 32767 && r.height <= 32767 &&
+               r.x >= -(1 << 29) && r.x <= (1 << 29) &&
+               r.y >= -(1 << 29) && r.y <= (1 << 29);
+    }
+
+    void build(const std::vector<Rect>& boxes, const std::vector<int>& kept)
+    {
+        xshift = shift(boxes[kept.back()].width);
+        yshift = shift(boxes[kept.back()].height);
+        std::fill(heads, heads + buckets, -1);
+        for (int index : kept)
+            insert(boxes[index]);
+    }
+
+    void insert(const Rect& r)
+    {
+        unsigned h = bucket(cell(r.x + r.width / 2, xshift), cell(r.y + r.height / 2, yshift));
+        next.push_back(heads[h]);
+        heads[h] = static_cast<int>(next.size()) - 1;
+    }
+
+    bool keep(const Rect& r, const std::vector<Rect>& boxes, const std::vector<int>& kept,
+              float threshold) const
+    {
+        unsigned x0 = cell(r.x, xshift), x1 = cell(r.x + r.width - 1, xshift);
+        unsigned y0 = cell(r.y, yshift), y1 = cell(r.y + r.height - 1, yshift);
+        if (uint64_t(x1 - x0 + 1) * (y1 - y0 + 1) <= 8)
+        {
+            for (unsigned y = y0; y <= y1; ++y)
+                for (unsigned x = x0; x <= x1; ++x)
+                    for (int j = heads[bucket(x, y)]; j >= 0; j = next[j])
+                        if (integerRectOverlap(r, boxes[kept[j]]) > threshold)
+                            return false;
+            return true;
+        }
+        for (int index : kept)
+            if (!(integerRectOverlap(r, boxes[index]) <= threshold))
+                return false;
+        return true;
+    }
+};
+
+static void suppressIntegerBoxes(const std::vector<Rect>& boxes, const std::vector<float>& scores,
+                                 float scoreThreshold, float threshold, int topK,
+                                 std::vector<int>& indices)
+{
+    std::vector<std::pair<float, int> > ranked;
+    GetMaxScoreIndex(scores, scoreThreshold, topK, ranked);
+    indices.clear();
+    size_t i = 0;
+    for (; i < ranked.size(); ++i)
+    {
+        int index = ranked[i].second;
+        if (std::any_of(indices.begin(), indices.end(), [&](int kept) {
+                return !(integerRectOverlap(boxes[index], boxes[kept]) <= threshold);
+            }))
+            continue;
+        indices.push_back(index);
+        // Delay setup on heavily suppressed calls and short remaining tails.
+        if (indices.size() == 16 && ranked.size() - i > 48 &&
+            std::all_of(ranked.begin(), ranked.end(), [&](const std::pair<float, int>& p) {
+                return RetainedCenters::eligible(boxes[p.second]);
+            }))
+        {
+            ++i;
+            break;
+        }
+    }
+    if (i == ranked.size())
+        return;
+    RetainedCenters grid;
+    grid.build(boxes, indices);
+    for (; i < ranked.size(); ++i)
+    {
+        int index = ranked[i].second;
+        if (grid.keep(boxes[index], boxes, indices, threshold))
+        {
+            indices.push_back(index);
+            grid.insert(boxes[index]);
+        }
+    }
+}
+
+} // namespace
+
 void NMSBoxes(const std::vector<Rect>& bboxes, const std::vector<float>& scores,
                           const float score_threshold, const float nms_threshold,
                           std::vector<int>& indices, const float eta, const int top_k)
 {
     CV_Assert_N(bboxes.size() == scores.size(), score_threshold >= 0,
         nms_threshold >= 0, eta > 0);
-    NMSFast_(bboxes, scores, score_threshold, nms_threshold, eta, top_k, indices, rectOverlap);
+    if (bboxes.empty())
+    {
+        indices.clear();
+        return;
+    }
+    // Center pruning requires a threshold that remains at least one half.
+    if (bboxes.size() >= 64 && bboxes.size() <= static_cast<size_t>(std::numeric_limits<int>::max()) &&
+        (top_k <= 0 || top_k >= 64) &&
+        nms_threshold >= 0.5f && (eta >= 1.f || nms_threshold == 0.5f))
+        suppressIntegerBoxes(bboxes, scores, score_threshold, nms_threshold, top_k, indices);
+    else
+        NMSFast_(bboxes, scores, score_threshold, nms_threshold, eta, top_k, indices, rectOverlap);
 }
 
 void NMSBoxes(const std::vector<Rect2d>& bboxes, const std::vector<float>& scores,
