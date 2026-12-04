@@ -1,0 +1,37 @@
+CTEST_FULL_OUTPUT
+OpenCV version: 5.2.0-dev
+OpenCV VCS version: unknown
+Build type: Release
+Compiler: /usr/bin/c++  (ver 11.4.0)
+Algorithm hint: ALGO_HINT_ACCURATE
+HAL: NO
+Parallel framework: pthreads (nthreads=24)
+CPU features: SSE SSE2 SSE3 *AVX2
+TEST: Skip tests with tags: 'mem_6gb', 'verylong', 'dnn_skip_opencv_backend', 'dnn_skip_cpu', 'dnn_skip_cpu_fp16', 'dnn_skip_ocl', 'dnn_skip_ocl_fp16', 'dnn_skip_onnx_conformance', 'dnn_skip_parser'
+Note: Google Test filter = NMS.*:BatchedNMS.*:SoftNMS.*
+[==========] Running 6 tests from 3 test cases.
+[----------] Global test environment set-up.
+[----------] 3 tests from NMS
+[ RUN      ] NMS.Accuracy
+[       OK ] NMS.Accuracy (4 ms)
+[ RUN      ] NMS.TopKPreservesTieOrder
+[       OK ] NMS.TopKPreservesTieOrder (0 ms)
+[ RUN      ] NMS.ZeroDetections_Reshape
+[       OK ] NMS.ZeroDetections_Reshape (19 ms)
+[----------] 3 tests from NMS (25 ms total)
+
+[----------] 2 tests from BatchedNMS
+[ RUN      ] BatchedNMS.Accuracy
+[       OK ] BatchedNMS.Accuracy (4 ms)
+[ RUN      ] BatchedNMS.NegativeCoordinates
+[       OK ] BatchedNMS.NegativeCoordinates (0 ms)
+[----------] 2 tests from BatchedNMS (4 ms total)
+
+[----------] 1 test from SoftNMS
+[ RUN      ] SoftNMS.Accuracy
+[       OK ] SoftNMS.Accuracy (4 ms)
+[----------] 1 test from SoftNMS (5 ms total)
+
+[----------] Global test environment tear-down
+[==========] 6 tests from 3 test cases ran. (37 ms total)
+[  PASSED  ] 6 tests.

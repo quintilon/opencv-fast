@@ -1,0 +1,9 @@
+0b5939cf70d5c848499336a910ed30bcd0730ceae42edaf0dabc14c84a10af9f  /tmp/opencv-nms-dec04/source/modules/dnn/src/nms.inl.hpp
+c1dbd286df282c51d0ae1e762f75695af686b5bc17972d9a990027e08d894771  /tmp/opencv-nms-dec04/variants/current/lib/libopencv_core.so.5.2.0
+588512e06888d439b29ef909596c27804723829a5ef74b68116d94861fc735ef  /tmp/opencv-nms-dec04/variants/current/lib/libopencv_dnn.so.5.2.0
+b579494312af412f64f86bb195850b2434ccd258a1fc7a8f10ee9decc34e6e1f  /tmp/opencv-nms-dec04/variants/current/lib/libopencv_flann.so.5.2.0
+bb4ae63d8cbcf6d20c00372d18a1df17297731c5d42cee4272890810d425a65b  /tmp/opencv-nms-dec04/variants/current/lib/libopencv_geometry.so.5.2.0
+86044dca43a777f7c6c1f0dcfeee51e7c7e4ee389824d0e9824f86aa472ce19e  /tmp/opencv-nms-dec04/variants/current/lib/libopencv_highgui.so.5.2.0
+6805b89b7dfc8c092da93b62e3a92efa9b6f39d3489ffeca64f5f4700face661  /tmp/opencv-nms-dec04/variants/current/lib/libopencv_imgcodecs.so.5.2.0
+2656bbc1e975c09b50db7710549b6f6addc04f1774bab5684185b4327782c981  /tmp/opencv-nms-dec04/variants/current/lib/libopencv_imgproc.so.5.2.0
+6ac35cb02c8086868afacc81b67372a9ca5560561b435e10ceb18392bff7fab6  /tmp/opencv-nms-dec04/variants/current/lib/libopencv_videoio.so.5.2.0

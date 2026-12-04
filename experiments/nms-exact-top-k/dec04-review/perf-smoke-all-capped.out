@@ -1,0 +1,61 @@
+TEST: Skip tests with tags: 'mem_6gb', 'verylong'
+CTEST_FULL_OUTPUT
+OpenCV version: 5.2.0-dev
+OpenCV VCS version: unknown
+Build type: Release
+Compiler: /usr/bin/c++  (ver 11.4.0)
+Algorithm hint: ALGO_HINT_ACCURATE
+HAL: NO
+Parallel framework: pthreads (nthreads=1)
+CPU features: SSE SSE2 SSE3 *AVX2
+Note: Google Test filter = *NMSBoxesTopK*
+[==========] Running 14 tests from 1 test case.
+[----------] Global test environment set-up.
+[----------] 14 tests from NMSBoxesTopK_rect
+[ RUN      ] NMSBoxesTopK_rect.rect/0, where GetParam() = (128, 32, 0)
+[ PERFSTAT ]    (samples=1   mean=0.02   median=0.02   min=0.02   stddev=0.00 (0.0%))
+[       OK ] NMSBoxesTopK_rect.rect/0 (0 ms)
+[ RUN      ] NMSBoxesTopK_rect.rect/1, where GetParam() = (255, 63, 0)
+[ PERFSTAT ]    (samples=1   mean=0.02   median=0.02   min=0.02   stddev=0.00 (0.0%))
+[       OK ] NMSBoxesTopK_rect.rect/1 (0 ms)
+[ RUN      ] NMSBoxesTopK_rect.rect/2, where GetParam() = (255, 64, 0)
+[ PERFSTAT ]    (samples=1   mean=0.02   median=0.02   min=0.02   stddev=0.00 (0.0%))
+[       OK ] NMSBoxesTopK_rect.rect/2 (1 ms)
+[ RUN      ] NMSBoxesTopK_rect.rect/3, where GetParam() = (256, 64, 0)
+[ PERFSTAT ]    (samples=1   mean=0.02   median=0.02   min=0.02   stddev=0.00 (0.0%))
+[       OK ] NMSBoxesTopK_rect.rect/3 (0 ms)
+[ RUN      ] NMSBoxesTopK_rect.rect/4, where GetParam() = (256, 1, 0)
+[ PERFSTAT ]    (samples=1   mean=0.00   median=0.00   min=0.00   stddev=0.00 (0.0%))
+[       OK ] NMSBoxesTopK_rect.rect/4 (0 ms)
+[ RUN      ] NMSBoxesTopK_rect.rect/5, where GetParam() = (256, 65, 0)
+[ PERFSTAT ]    (samples=1   mean=0.02   median=0.02   min=0.02   stddev=0.00 (0.0%))
+[       OK ] NMSBoxesTopK_rect.rect/5 (0 ms)
+[ RUN      ] NMSBoxesTopK_rect.rect/6, where GetParam() = (256, 255, 0)
+[ PERFSTAT ]    (samples=1   mean=0.22   median=0.22   min=0.22   stddev=0.00 (0.0%))
+[       OK ] NMSBoxesTopK_rect.rect/6 (0 ms)
+[ RUN      ] NMSBoxesTopK_rect.rect/7, where GetParam() = (256, 0, 0)
+[ PERFSTAT ]    (samples=1   mean=0.23   median=0.23   min=0.23   stddev=0.00 (0.0%))
+[       OK ] NMSBoxesTopK_rect.rect/7 (0 ms)
+[ RUN      ] NMSBoxesTopK_rect.rect/8, where GetParam() = (256, 64, 1)
+[ PERFSTAT ]    (samples=1   mean=0.03   median=0.03   min=0.03   stddev=0.00 (0.0%))
+[       OK ] NMSBoxesTopK_rect.rect/8 (0 ms)
+[ RUN      ] NMSBoxesTopK_rect.rect/9, where GetParam() = (256, 64, 2)
+[ PERFSTAT ]    (samples=1   mean=0.02   median=0.02   min=0.02   stddev=0.00 (0.0%))
+[       OK ] NMSBoxesTopK_rect.rect/9 (0 ms)
+[ RUN      ] NMSBoxesTopK_rect.rect/10, where GetParam() = (8400, 32, 0)
+[ PERFSTAT ]    (samples=1   mean=0.15   median=0.15   min=0.15   stddev=0.00 (0.0%))
+[       OK ] NMSBoxesTopK_rect.rect/10 (1 ms)
+[ RUN      ] NMSBoxesTopK_rect.rect/11, where GetParam() = (8400, 300, 0)
+[ PERFSTAT ]    (samples=1   mean=0.44   median=0.44   min=0.44   stddev=0.00 (0.0%))
+[       OK ] NMSBoxesTopK_rect.rect/11 (0 ms)
+[ RUN      ] NMSBoxesTopK_rect.rect/12, where GetParam() = (8400, 32, 1)
+[ PERFSTAT ]    (samples=1   mean=0.08   median=0.08   min=0.08   stddev=0.00 (0.0%))
+[       OK ] NMSBoxesTopK_rect.rect/12 (0 ms)
+[ RUN      ] NMSBoxesTopK_rect.rect/13, where GetParam() = (8400, 32, 2)
+[ PERFSTAT ]    (samples=1   mean=0.08   median=0.08   min=0.08   stddev=0.00 (0.0%))
+[       OK ] NMSBoxesTopK_rect.rect/13 (0 ms)
+[----------] 14 tests from NMSBoxesTopK_rect (9 ms total)
+
+[----------] Global test environment tear-down
+[==========] 14 tests from 1 test case ran. (10 ms total)
+[  PASSED  ] 14 tests.
