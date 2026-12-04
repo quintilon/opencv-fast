@@ -41,7 +41,6 @@
 //M*/
 
 #include "test_precomp.hpp"
-#include "../src/connectedcomponents_background.hpp"
 
 namespace opencv_test {
 namespace {
@@ -997,20 +996,75 @@ TEST(Imgproc_ConnectedComponents, sparse_runs_roi)
     }
 }
 
-TEST(Imgproc_ConnectedComponents, spaghetti_background_bounds_stay_inside_mask)
+TEST(Imgproc_ConnectedComponents, spaghetti_background_edge_blocks)
 {
-    // A search requested for an all-foreground ROI must ignore zeros in the parent.
-    Mat1b parent(5, 7, uchar(0));
-    Mat1b mask = parent(Rect(1, 1, 4, 3));
-    mask.setTo(255);
-    EXPECT_EQ(Rect(), cv::connectedcomponents::backgroundBounds(mask));
+    struct ThreadScope
+    {
+        const int previous = getNumThreads();
+        ~ThreadScope() { setNumThreads(previous); }
+    } threadScope;
 
-    mask(2, 3) = 0;
-    EXPECT_EQ(Rect(3, 2, 1, 1), cv::connectedcomponents::backgroundBounds(mask));
+    for (int threads : {1, 4})
+    {
+        setNumThreads(threads);
+        for (const Size size : {Size(12, 16), Size(13, 16), Size(12, 17), Size(13, 17)})
+        {
+            Mat1b parent(size.height + 2, size.width + 5, uchar(0));
+            Mat1b mask = parent(Rect(2, 1, size.width, size.height));
+            const Point tail((size.width - 1) / 2 * 2, (size.height - 1) / 2 * 2);
+            const Size blockSize = size - Size(tail.x, tail.y);
+            for (int pattern = 0; pattern < (1 << blockSize.area()); ++pattern)
+            {
+                SCOPED_TRACE(cv::format("size=%dx%d, pattern=%d, threads=%d", size.width, size.height, pattern, threads));
+                mask.setTo(255);
+                std::vector<Point> zeros;
+                Point sum;
+                for (int y = 0; y < blockSize.height; ++y)
+                    for (int x = 0; x < blockSize.width; ++x)
+                        if (pattern & (1 << (y * blockSize.width + x)))
+                        {
+                            const Point p = tail + Point(x, y);
+                            mask(p) = 0;
+                            zeros.push_back(p);
+                            sum += p;
+                        }
+
+                for (int labelType : {CV_16U, CV_32S})
+                {
+                    SCOPED_TRACE(labelType);
+                    Mat labels, stats, centroids;
+                    ASSERT_GE(connectedComponentsWithStats(mask, labels, stats, centroids, 8, labelType, CCL_SPAGHETTI), 2);
+                    const int area = static_cast<int>(zeros.size());
+                    const Rect box = area > 0 ? boundingRect(zeros) : Rect(-1, INT_MAX, 0, 0);
+                    EXPECT_EQ(area, stats.at<int>(0, CC_STAT_AREA));
+                    EXPECT_EQ(box.x, stats.at<int>(0, CC_STAT_LEFT));
+                    EXPECT_EQ(box.y, stats.at<int>(0, CC_STAT_TOP));
+                    EXPECT_EQ(box.width, stats.at<int>(0, CC_STAT_WIDTH));
+                    EXPECT_EQ(box.height, stats.at<int>(0, CC_STAT_HEIGHT));
+                    if (area > 0)
+                    {
+                        EXPECT_EQ(double(sum.x) / area, centroids.at<double>(0, 0));
+                        EXPECT_EQ(double(sum.y) / area, centroids.at<double>(0, 1));
+                    }
+                    else
+                    {
+                        EXPECT_TRUE(cvIsNaN(centroids.at<double>(0, 0)));
+                        EXPECT_TRUE(cvIsNaN(centroids.at<double>(0, 1)));
+                    }
+                }
+            }
+        }
+    }
 }
 
 TEST(Imgproc_ConnectedComponents, spaghetti_background_stats)
 {
+    struct ThreadScope
+    {
+        const int previous = getNumThreads();
+        ~ThreadScope() { setNumThreads(previous); }
+    } threadScope;
+
     Mat1b parent(71, 145, uchar(1));
     Mat1b mask = parent(Rect(3, 2, 129, 65));
 
