@@ -10,6 +10,7 @@
 
 #include <opencv2/imgproc.hpp>
 #include <opencv2/geometry/2d.hpp>
+#include <cfenv>
 
 namespace cv { namespace dnn {
 CV__DNN_INLINE_NS_BEGIN
@@ -327,7 +328,8 @@ void softNMSBoxes(const std::vector<Rect>& bboxes,
         // At a zero cutoff a fully suppressed tail is still returned, in index
         // order. Check the bits because DAZ can make subnormals compare equal
         // to zero even though a later multiplication would change their bits.
-        if (canFilter && bscore == 0.f)
+        // Downward rounding can give 1 - 1 a negative zero sign.
+        if (canFilter && bscore == 0.f && std::fegetround() == FE_TONEAREST)
         {
             auto begin = candidates.begin() + start;
             const auto isZero = [](const SoftNMSCandidate& c)
@@ -338,12 +340,16 @@ void softNMSBoxes(const std::vector<Rect>& bboxes,
             };
             if (std::all_of(begin, candidates.end(), isZero))
             {
-                std::sort(begin, candidates.end());
-                while (indices.size() < top_k && candidates.size() > start)
+                const size_t count = std::min(top_k - indices.size(), candidates.size() - start);
+                std::partial_sort(begin, begin + count, candidates.end(),
+                                  [](const SoftNMSCandidate& a, const SoftNMSCandidate& b)
+                                  {
+                                      return a.index < b.index;
+                                  });
+                for (size_t i = 0; i < count; ++i)
                 {
-                    indices.push_back(static_cast<int>(candidates.back().index));
-                    updated_scores.push_back(candidates.back().score);
-                    candidates.pop_back();
+                    indices.push_back(static_cast<int>(begin[i].index));
+                    updated_scores.push_back(begin[i].score);
                 }
                 return;
             }
