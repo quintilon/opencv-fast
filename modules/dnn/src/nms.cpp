@@ -324,6 +324,31 @@ void softNMSBoxes(const std::vector<Rect>& bboxes,
             break;
         }
 
+        // At a zero cutoff a fully suppressed tail is still returned, in index
+        // order. Check the bits because DAZ can make subnormals compare equal
+        // to zero even though a later multiplication would change their bits.
+        if (canFilter && bscore == 0.f)
+        {
+            auto begin = candidates.begin() + start;
+            const auto isZero = [](const SoftNMSCandidate& c)
+            {
+                Cv32suf value;
+                value.f = c.score;
+                return (value.u << 1) == 0;
+            };
+            if (std::all_of(begin, candidates.end(), isZero))
+            {
+                std::sort(begin, candidates.end());
+                while (indices.size() < top_k && candidates.size() > start)
+                {
+                    indices.push_back(static_cast<int>(candidates.back().index));
+                    updated_scores.push_back(candidates.back().score);
+                    candidates.pop_back();
+                }
+                return;
+            }
+        }
+
         indices.push_back(static_cast<int>(bidx));
         updated_scores.push_back(bscore);
         std::swap(candidates[start], *it); // first start elements are chosen

@@ -238,6 +238,31 @@ TEST(SoftNMS, RepeatedGaussianDecay)
     }
 }
 
+TEST(SoftNMS, FullySuppressedTail)
+{
+    std::vector<Rect> boxes(128, Rect(0, 0, 8, 8));
+    std::vector<float> scores(boxes.size(), 0.75f);
+    scores[1] = -0.f;
+    scores[17] = 1.f;
+    for (size_t cap : {7u, 0u})
+    {
+        std::vector<int> indices;
+        std::vector<float> updated;
+        cv::dnn::softNMSBoxes(boxes, scores, updated, 0.f, 0.5f, indices, cap, 0.5f,
+                              cv::dnn::SoftNMSMethod::SOFTNMS_LINEAR);
+        ASSERT_EQ(cap ? cap : boxes.size(), indices.size());
+        ASSERT_EQ(indices.size(), updated.size());
+        EXPECT_EQ(17, indices[0]);
+        EXPECT_EQ(1.f, updated[0]);
+        for (size_t i = 1; i < indices.size(); ++i)
+        {
+            EXPECT_EQ(static_cast<int>(i <= 17 ? i - 1 : i), indices[i]);
+            EXPECT_EQ(0.f, updated[i]);
+            EXPECT_EQ(i == 2, std::signbit(updated[i]));
+        }
+    }
+}
+
 TEST(SoftNMS, EmptyRectanglesAndScoreCutoff)
 {
     std::vector<Rect> boxes;
