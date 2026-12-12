@@ -1,0 +1,8 @@
+MXCSR round nearest top_k=0 differing score bit patterns=0
+MXCSR round nearest top_k=3 differing score bit patterns=0
+MXCSR round down top_k=0 differing score bit patterns=0
+MXCSR round down top_k=3 differing score bit patterns=0
+MXCSR round up top_k=0 differing score bit patterns=0
+MXCSR round up top_k=3 differing score bit patterns=0
+MXCSR round toward zero top_k=0 differing score bit patterns=0
+MXCSR round toward zero top_k=3 differing score bit patterns=0

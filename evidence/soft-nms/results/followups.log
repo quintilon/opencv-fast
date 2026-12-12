@@ -1,0 +1,9 @@
+giants/1024/100/0.25/linear  1.1123x [1.0087, 1.2500]  median change -6.471 us
+giants/1024/100/0.25/gaussian  1.1138x [1.0926, 1.1550]  median change -4.069 us
+giants/512/0/0/linear  1.7221x [1.7026, 1.7395]  median change -690.788 us
+giants/512/0/0/gaussian  0.9942x [0.9860, 1.0021]  median change +11.608 us
+two/8400/300/0.25/linear  1.1798x [1.1618, 1.1931]  median change -27.460 us
+two/8400/300/0.25/gaussian  1.1065x [1.0941, 1.1300]  median change -19.837 us
+two/1024/0/0/linear  20.7379x [20.3699, 21.4219]  median change -3337.345 us
+two/1024/0/0/gaussian  1.3132x [1.3035, 1.3337]  median change -1637.831 us
+identical/4096/0/0/linear  438.6273x [407.3692, 459.0847]  median change -102101.489 us

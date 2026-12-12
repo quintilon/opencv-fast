@@ -1,0 +1,62 @@
+{
+  "LICENSE": {
+    "repo": "ShiqiYu/libfacedetection",
+    "ref": "acf7b254121927e7dced30e233a2e03119f28ea2",
+    "path": "LICENSE",
+    "blob": "33abd64f061d58b8a25d60c7567b0769d47afb17"
+  },
+  "basketball.png": {
+    "repo": "opencv/opencv",
+    "ref": "4071f770472f2157f69f6f67fc3b27c5389c8647",
+    "path": "samples/data/basketball1.png",
+    "blob": "53b2dbaad183dedd35a67c92c29882ec28f6ca44"
+  },
+  "facedetectcnn-data.cpp": {
+    "repo": "ShiqiYu/libfacedetection",
+    "ref": "acf7b254121927e7dced30e233a2e03119f28ea2",
+    "path": "src/facedetectcnn-data.cpp",
+    "blob": "7be51a1914fd3fa2080b85dbdec5e5545dfc0e1f"
+  },
+  "facedetectcnn-model.cpp": {
+    "repo": "ShiqiYu/libfacedetection",
+    "ref": "acf7b254121927e7dced30e233a2e03119f28ea2",
+    "path": "src/facedetectcnn-model.cpp",
+    "blob": "1893e0a4d8baf35e577b4751c7294c574f9cc676"
+  },
+  "facedetectcnn.cpp": {
+    "repo": "ShiqiYu/libfacedetection",
+    "ref": "acf7b254121927e7dced30e233a2e03119f28ea2",
+    "path": "src/facedetectcnn.cpp",
+    "blob": "c9cfc78e2e3d5584dfb95e827a4958a943ec5483"
+  },
+  "facedetectcnn.h": {
+    "repo": "ShiqiYu/libfacedetection",
+    "ref": "acf7b254121927e7dced30e233a2e03119f28ea2",
+    "path": "src/facedetectcnn.h",
+    "blob": "bfd0f427c49cc484b852e84cfbd8e63460027267"
+  },
+  "group.jpg": {
+    "repo": "Thelta/nms-simd-benchmark",
+    "ref": "cb2ba03570341c947d1cfc3959d584462d7e8fd4",
+    "path": "images/selfie.jpg",
+    "blob": "d3e43237f69725405f4ec2d82eab7c4e6532a68c"
+  },
+  "pair.jpg": {
+    "repo": "ageitgey/face_recognition",
+    "ref": "9f3061aaeed9a8756d2c970f5dfe066617a8281d",
+    "path": "examples/two_people.jpg",
+    "blob": "e62376298c040d28aea5befc0ac66b9b6b59b410"
+  },
+  "still.jpg": {
+    "repo": "opencv/opencv",
+    "ref": "4071f770472f2157f69f6f67fc3b27c5389c8647",
+    "path": "samples/data/fruits.jpg",
+    "blob": "a89b84a58487c8db5a71c65b0c1050d498b801d9"
+  },
+  "street.jpg": {
+    "repo": "ultralytics/yolov5",
+    "ref": "2e701cb1bb6e2d5d3f2a9bb1cca08588e860b2eb",
+    "path": "data/images/bus.jpg",
+    "blob": "b43e311165c785f000eb7493ff8fb662d06a3f83"
+  }
+}

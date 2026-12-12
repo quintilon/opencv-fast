@@ -1,0 +1,14 @@
+OpenCV 5.2.0-dev: public Rect and Rect2d NMSBoxes and NMSBoxesBatched, linear and Gaussian softNMSBoxes passed
+nms fixture: 38 inputs, 21 outputs, passed
+batched_nms fixture: 26 inputs, 3 outputs, passed
+soft_nms fixture: 38 inputs, 28 outputs, passed
+OpenCV 5.2.0-dev: public Rect and Rect2d NMSBoxes and NMSBoxesBatched, linear and Gaussian softNMSBoxes passed
+nms fixture: 38 inputs, 21 outputs, passed
+batched_nms fixture: 26 inputs, 3 outputs, passed
+soft_nms fixture: 38 inputs, 28 outputs, passed
+                 U expf
+9fe59077be942e9990f879a830bbddba53795aa04620c2a957494f522deb0b97  native/build/nms.o
+b8436a06f55253f30255b1c2c0df05b6e51f3735fef9718e2c94bca70a615e03  native/build/patched.o
+88097fa6535f86f4e68aaeae0d13bcfaf9c14c0e1a696ff8055cc8c3bfbd2146  native/build/bench
+60f158e5d88aae61bb797e96c9b122ccdf476f1212fb6ae894df5e1d8c280456  native/build/check
+c5ec8787514d106015b8db06cb8c0ae359c10da4184cad44d155b83ab854189f  native/build/ftz

@@ -1,0 +1,8 @@
+FE_TONEAREST top_k=0 differing score bit patterns=0
+FE_TONEAREST top_k=3 differing score bit patterns=0
+FE_DOWNWARD top_k=0 differing score bit patterns=0
+FE_DOWNWARD top_k=3 differing score bit patterns=0
+FE_UPWARD top_k=0 differing score bit patterns=0
+FE_UPWARD top_k=3 differing score bit patterns=0
+FE_TOWARDZERO top_k=0 differing score bit patterns=0
+FE_TOWARDZERO top_k=3 differing score bit patterns=0

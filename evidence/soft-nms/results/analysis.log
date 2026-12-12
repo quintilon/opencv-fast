@@ -1,0 +1,37 @@
+primary 118 settings, speedup point estimates below parity 2
+Trace settings 48 range 4.0502834633139635 80.21133612544052 median 28.005580130575538
+tf/38/0/0.01/linear factor 0.988 [0.819, 1.046], delta +0.0596 us
+tf/38/0/0.01/gaussian factor 1.000 [0.939, 1.073], delta +0.0014 us
+tiny/8/0/0.25/linear factor 1.011 [0.984, 1.054], delta -0.0024 us
+giants/512/0/0/gaussian factor 1.015 [0.992, 1.051], delta -30.5550 us
+tiny/1/1/0.25/linear factor 1.018 [0.949, 1.047], delta -0.0003 us
+tiny/8/0/0.25/gaussian factor 1.038 [0.981, 1.093], delta -0.0133 us
+tiny/1/1/0.25/gaussian factor 1.040 [1.013, 1.059], delta -0.0007 us
+holdout 118 settings, speedup point estimates below parity 1
+Trace settings 48 range 4.509923890622078 83.51153148484063 median 30.05495576903931
+tf/38/0/0.01/gaussian factor 1.000 [0.994, 1.018], delta +0.0013 us
+giants/512/0/0/gaussian factor 1.005 [0.992, 1.019], delta -9.5230 us
+tiny/8/0/0.25/linear factor 1.011 [0.985, 1.025], delta -0.0029 us
+tf/38/0/0.01/linear factor 1.013 [0.980, 1.050], delta -0.0586 us
+tiny/1/1/0.25/gaussian factor 1.020 [0.951, 1.106], delta -0.0003 us
+tiny/1/1/0.25/linear factor 1.021 [0.995, 1.119], delta -0.0004 us
+tiny/8/0/0.25/gaussian factor 1.038 [1.030, 1.054], delta -0.0121 us
+upstream 118 settings, speedup point estimates below parity 4
+Trace settings 48 range 1.687616493039841 29.135671262213897 median 10.024477225921224
+tiny/8/0/0.25/gaussian factor 0.966 [0.896, 1.007], delta +0.0066 us
+tiny/1/1/0.25/gaussian factor 0.969 [0.941, 1.011], delta +0.0006 us
+tiny/8/0/0.25/linear factor 0.985 [0.973, 1.035], delta +0.0018 us
+tiny/1/1/0.25/linear factor 0.992 [0.963, 1.009], delta +0.0001 us
+giants/512/0/0/gaussian factor 1.000 [0.990, 1.010], delta -0.0590 us
+tiny/0/0/0.25/linear factor 1.000 [1.000, 1.001], delta -0.0000 us
+tiny/0/0/0.25/gaussian factor 1.001 [1.000, 1.001], delta -0.0000 us
+historical 118 settings, speedup point estimates below parity 6
+Trace settings 48 range 1.704557644729888 28.662530643548763 median 9.936567153544473
+tiny/1/1/0.25/gaussian factor 0.968 [0.941, 1.004], delta +0.0006 us
+tiny/8/0/0.25/gaussian factor 0.974 [0.919, 1.098], delta +0.0051 us
+tf/38/0/0.01/linear factor 0.974 [0.913, 1.441], delta +0.0671 us
+tiny/1/1/0.25/linear factor 0.980 [0.963, 1.001], delta +0.0004 us
+duplicates/8400/300/0.25/linear factor 0.996 [0.927, 1.100], delta +0.2229 us
+tf/38/0/0.01/gaussian factor 0.997 [0.763, 1.368], delta +0.0164 us
+tiny/0/0/0.25/linear factor 1.000 [1.000, 1.000], delta -0.0000 us
+Linked fork below parity on both seeds with both interval upper bounds below one

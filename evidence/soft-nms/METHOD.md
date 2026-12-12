@@ -1,0 +1,35 @@
+# Soft-NMS implementation and validation
+
+## Selection rule
+
+Soft-NMS returns the best remaining score and then reduces the scores of overlapping proposals. A low-ranked proposal can win once higher-ranked neighbors decay. Applying the output cap to the input ranking would lose valid winners.
+
+Each eligible candidate holds its original index, its score and the length of the selected prefix already applied. With finite eligible scores, valid geometry and a supported decay, every remaining multiplier is in [0, 1]. A stale score is an upper bound. Refresh the heap leader in the original selection order, including the original float roundings. Emit it if it still wins against the next upper bound, breaking ties by lower original index. Drop a score strictly below the cutoff. Otherwise reinsert it. Linear decay uses a strict overlap comparison. Gaussian decay retains the multiplication on disjoint subnormal scores to preserve flushing behavior.
+
+The first maximum suffices for a single requested output on eligible calls. Small or exceptional cases keep sequential selection. An initial sample of 32 positions and up to eight regions estimates density. Empty or large eligible rectangles disable heap selection. A repair budget bounds heap work per selection. A full refresh compacts survivors in place. After three such refreshes within five selections, every surviving key is current and the same buffer can feed the scan. The scan starts at the beginning of that buffer and uses the existing output count to enforce the original cap.
+
+When the remaining scores are all exact zeros, every box is still eligible at a zero cutoff. The scan selects the requested prefix in ascending index order with partial_sort. A bit check distinguishes signed zeros from subnormal values even when the CPU treats denormals as zero. Under downward rounding, subtracting one from one can give negative zero and subsequent multiplications can change a zero's sign. The linear shortcut tests the sign of this subtraction on the active arithmetic unit. Checking only fegetround missed cases where x86 SIMD rounding had changed independently. Directed tests exercise the four standard modes plus the four MXCSR modes at two caps.
+
+Time is O(N + NK) for N inputs and K outputs. Each missing decay is visited at most once per candidate. Ordering a fully suppressed tail costs at most O(N log(K + 1)), within the same bound. The buffer holds N entries of 16 bytes on the tested x86-64 ABI, equal to the original score-index pair on that ABI. The new field can increase entry size on 32-bit systems. No peak RSS measurement was made.
+
+## Checks and caveats
+
+The linked fork checks compare index order, returned float bits, and exception code and message when applicable. Source paths and line numbers are excluded. The 13,841 comparisons include 5,038 NaN compatibility probes. These probes describe observed behavior with this toolchain. They give no portable ordering guarantee for NaNs. The two standalone configurations compile full NMS translation units against the corresponding pinned headers with two throw-only Core stubs. Their sanitizer runs use GCC 14.2, ASan and UBSan at -O1 with leak detection disabled. The linked checks use real OpenCV Core and DNN. The focused test run includes the ONNX zero-output reshape case, hard NMS, batched NMS and Soft-NMS.
+
+The single-output Gaussian underflow probe returns identical values. Stock sets FE_UNDERFLOW and errno 34 on this host. The optimized call avoids the unused operation and leaves both clear. This is an observable difference for callers inspecting floating-point state. Original invalid signed-area overflow is outside these checks.
+
+## Timing protocol
+
+The fork's stock source was compiled with the exact CMake flags used for the changed file. GNU objcopy renames its exported symbols. The benchmark executable calls this stock object and the patched shared library in the same process. This introduces a linkage difference for very short calls. The standalone runs use two objects per pin, each compiled with -O3, no fast math and contraction off. The fork uses -O2 with SSE3 baseline, extra CPU dispatch disabled. Compare within each build. The host was a shared AMD EPYC 9V74 Linux x86-64 VM with GCC 14.2.0. Timings used logical CPU 4 and one calling thread. Native validation jobs ran concurrently during part of the first linked pass. Treat the separate linked repeat and standalone runs as checks on host noise.
+
+Each of 118 settings uses 21 pairs with randomized order and matching frame rotation. Every frame passes an untimed exact comparison before measurement. Input generation is excluded and output buffers are reused. Internal candidate allocation is included. Calls use steady_clock. Batch sizes are set by a stock pilot. Reported speedup is the median of paired ratios. The sixth and sixteenth ordered ratios give descriptive bounds. Inputs and VM resources are shared across observations. These are not independent production trials. A new seed changes synthetic frames and order, while the eight recorded proposal files remain fixed.
+
+The 48 detector settings cover two methods and three cutoffs on eight traces from six distinct images. The original detectors ordinarily use hard NMS. This replay measures only the public softNMSBoxes function. It cannot predict end-to-end model latency. See [fixture provenance](fixtures/README.md) and [libfacedetection traces](fixtures/libface/README.md).
+
+## Dispatch experiments
+
+The earlier candidate could rebuild the heap repeatedly if a small number of outliers dominated the density sample. A 4,096-box Gaussian stress case with nine such outliers took more than twice stock time in exploratory runs under concurrent load. Switching on consecutive refreshes fixed that case but missed alternating selections from dense and separated groups. Switching after two nearby refreshes also gave up much of the speedup on two isolated clusters. The final rule waits for three full refreshes in five rounds. The stress harness checks all three layouts, including a fully dense control. It alternates execution order and records 11 measured pairs after warmup for each setting. Raw layout IDs 0, 1 and 2 mean identical boxes, nine outliers and alternating groups respectively. The long follow-ups use 61 randomized pairs each.
+
+## Related work
+
+[Bodla et al., ICCV 2017](https://openaccess.thecvf.com/content_ICCV_2017/papers/Bodla_Soft-NMS_--_Improving_ICCV_2017_paper.pdf) introduced Soft-NMS. [TensorFlow's CPU implementation](https://github.com/tensorflow/tensorflow/blob/e36baa302922ea3c7131b302c2996bd2051ee5c4/tensorflow/core/kernels/image/non_max_suppression_op.cc#L207-L313) also uses deferred updates. This implementation preserves OpenCV decay order, compares refreshed keys to the next upper bound and limits repeated repairs. The synthetic generator builds on the fork's earlier [hard NMS experiments](https://github.com/quintilon/opencv-fast/pull/3). [OpenCV PR 31252](https://github.com/opencv/opencv/pull/31252) concerns hard NMS input ranking.

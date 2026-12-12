@@ -1,0 +1,94 @@
+TEST: Skip tests with tags: 'mem_6gb', 'verylong'
+CTEST_FULL_OUTPUT
+OpenCV version: 5.2.0-dev
+OpenCV VCS version: 5355937-dirty
+Build type: Release
+Compiler: /usr/bin/c++  (ver 14.2.0)
+Algorithm hint: ALGO_HINT_ACCURATE
+HAL: NO
+Parallel framework: pthreads (nthreads=9)
+CPU features: SSE SSE2 SSE3
+Note: Google Test filter = *SoftNMSBoxes*:*NMSBoxesTopK*
+[==========] Running 23 tests from 3 test cases.
+[----------] Global test environment set-up.
+[----------] 2 tests from SoftNMSBoxesDense
+[ RUN      ] SoftNMSBoxesDense.linearZeroCutoff
+[ PERFSTAT ]    (samples=5   mean=0.97   median=0.94   min=0.93   stddev=0.07 (6.8%))
+[       OK ] SoftNMSBoxesDense.linearZeroCutoff (5 ms)
+[ RUN      ] SoftNMSBoxesDense.gaussianWithOutliers
+[ PERFSTAT ]    (samples=5   mean=14.74   median=14.73   min=14.35   stddev=0.26 (1.8%))
+[       OK ] SoftNMSBoxesDense.gaussianWithOutliers (73 ms)
+[----------] 2 tests from SoftNMSBoxesDense (78 ms total)
+
+[----------] 11 tests from NMSBoxesTopK_rect
+[ RUN      ] NMSBoxesTopK_rect.rect/0, where GetParam() = (128, 32, 0)
+[ PERFSTAT ]    (samples=5   mean=0.01   median=0.00   min=0.00   stddev=0.01 (109.4%))
+[       OK ] NMSBoxesTopK_rect.rect/0 (0 ms)
+[ RUN      ] NMSBoxesTopK_rect.rect/1, where GetParam() = (256, 64, 0)
+[ PERFSTAT ]    (samples=5   mean=0.01   median=0.01   min=0.01   stddev=0.01 (59.1%))
+[       OK ] NMSBoxesTopK_rect.rect/1 (1 ms)
+[ RUN      ] NMSBoxesTopK_rect.rect/2, where GetParam() = (256, 1, 0)
+[ PERFSTAT ]    (samples=5   mean=0.00   median=0.00   min=0.00   stddev=0.00 (21.3%))
+[       OK ] NMSBoxesTopK_rect.rect/2 (0 ms)
+[ RUN      ] NMSBoxesTopK_rect.rect/3, where GetParam() = (256, 255, 0)
+[ PERFSTAT ]    (samples=5   mean=0.14   median=0.12   min=0.09   stddev=0.06 (39.9%))
+[       OK ] NMSBoxesTopK_rect.rect/3 (0 ms)
+[ RUN      ] NMSBoxesTopK_rect.rect/4, where GetParam() = (256, 0, 0)
+[ PERFSTAT ]    (samples=5   mean=0.09   median=0.09   min=0.09   stddev=0.01 (14.2%))
+[       OK ] NMSBoxesTopK_rect.rect/4 (1 ms)
+[ RUN      ] NMSBoxesTopK_rect.rect/5, where GetParam() = (256, 64, 1)
+[ PERFSTAT ]    (samples=5   mean=0.01   median=0.01   min=0.01   stddev=0.01 (57.9%))
+[       OK ] NMSBoxesTopK_rect.rect/5 (0 ms)
+[ RUN      ] NMSBoxesTopK_rect.rect/6, where GetParam() = (256, 64, 2)
+[ PERFSTAT ]    (samples=5   mean=0.01   median=0.01   min=0.01   stddev=0.01 (58.7%))
+[       OK ] NMSBoxesTopK_rect.rect/6 (0 ms)
+[ RUN      ] NMSBoxesTopK_rect.rect/7, where GetParam() = (8400, 32, 0)
+[ PERFSTAT ]    (samples=5   mean=0.06   median=0.04   min=0.03   stddev=0.05 (75.1%))
+[       OK ] NMSBoxesTopK_rect.rect/7 (0 ms)
+[ RUN      ] NMSBoxesTopK_rect.rect/8, where GetParam() = (8400, 300, 0)
+[ PERFSTAT ]    (samples=5   mean=0.34   median=0.33   min=0.29   stddev=0.05 (13.5%))
+[       OK ] NMSBoxesTopK_rect.rect/8 (1 ms)
+[ RUN      ] NMSBoxesTopK_rect.rect/9, where GetParam() = (8400, 32, 1)
+[ PERFSTAT ]    (samples=5   mean=0.03   median=0.03   min=0.03   stddev=0.01 (25.0%))
+[       OK ] NMSBoxesTopK_rect.rect/9 (1 ms)
+[ RUN      ] NMSBoxesTopK_rect.rect/10, where GetParam() = (8400, 32, 2)
+[ PERFSTAT ]    (samples=5   mean=0.03   median=0.03   min=0.03   stddev=0.01 (26.2%))
+[       OK ] NMSBoxesTopK_rect.rect/10 (0 ms)
+[----------] 11 tests from NMSBoxesTopK_rect (5 ms total)
+
+[----------] 10 tests from SoftNMSBoxesPerf_rect
+[ RUN      ] SoftNMSBoxesPerf_rect.rect/0, where GetParam() = (32, 0, 8, false)
+[ PERFSTAT ]    (samples=5   mean=0.00   median=0.00   min=0.00   stddev=0.00 (62.4%))
+[       OK ] SoftNMSBoxesPerf_rect.rect/0 (0 ms)
+[ RUN      ] SoftNMSBoxesPerf_rect.rect/1, where GetParam() = (32, 0, 8, true)
+[ PERFSTAT ]    (samples=5   mean=0.00   median=0.00   min=0.00   stddev=0.00 (33.2%))
+[       OK ] SoftNMSBoxesPerf_rect.rect/1 (0 ms)
+[ RUN      ] SoftNMSBoxesPerf_rect.rect/2, where GetParam() = (1024, 0, 160, false)
+[ PERFSTAT ]    (samples=5   mean=0.74   median=0.73   min=0.69   stddev=0.07 (9.1%))
+[       OK ] SoftNMSBoxesPerf_rect.rect/2 (4 ms)
+[ RUN      ] SoftNMSBoxesPerf_rect.rect/3, where GetParam() = (1024, 0, 160, true)
+[ PERFSTAT ]    (samples=5   mean=0.71   median=0.65   min=0.65   stddev=0.10 (14.1%))
+[       OK ] SoftNMSBoxesPerf_rect.rect/3 (3 ms)
+[ RUN      ] SoftNMSBoxesPerf_rect.rect/4, where GetParam() = (8400, 300, 1, false)
+[ PERFSTAT ]    (samples=5   mean=0.11   median=0.11   min=0.09   stddev=0.03 (22.6%))
+[       OK ] SoftNMSBoxesPerf_rect.rect/4 (1 ms)
+[ RUN      ] SoftNMSBoxesPerf_rect.rect/5, where GetParam() = (8400, 300, 1, true)
+[ PERFSTAT ]    (samples=5   mean=0.18   median=0.17   min=0.16   stddev=0.03 (16.3%))
+[       OK ] SoftNMSBoxesPerf_rect.rect/5 (1 ms)
+[ RUN      ] SoftNMSBoxesPerf_rect.rect/6, where GetParam() = (8400, 300, 12, false)
+[ PERFSTAT ]    (samples=5   mean=0.44   median=0.41   min=0.38   stddev=0.08 (17.5%))
+[       OK ] SoftNMSBoxesPerf_rect.rect/6 (3 ms)
+[ RUN      ] SoftNMSBoxesPerf_rect.rect/7, where GetParam() = (8400, 300, 12, true)
+[ PERFSTAT ]    (samples=5   mean=0.69   median=0.67   min=0.62   stddev=0.08 (11.5%))
+[       OK ] SoftNMSBoxesPerf_rect.rect/7 (3 ms)
+[ RUN      ] SoftNMSBoxesPerf_rect.rect/8, where GetParam() = (8400, 300, 160, false)
+[ PERFSTAT ]    (samples=5   mean=0.29   median=0.30   min=0.22   stddev=0.06 (19.9%))
+[       OK ] SoftNMSBoxesPerf_rect.rect/8 (2 ms)
+[ RUN      ] SoftNMSBoxesPerf_rect.rect/9, where GetParam() = (8400, 300, 160, true)
+[ PERFSTAT ]    (samples=5   mean=1.72   median=1.71   min=1.63   stddev=0.07 (4.1%))
+[       OK ] SoftNMSBoxesPerf_rect.rect/9 (9 ms)
+[----------] 10 tests from SoftNMSBoxesPerf_rect (26 ms total)
+
+[----------] Global test environment tear-down
+[==========] 23 tests from 3 test cases ran. (109 ms total)
+[  PASSED  ] 23 tests.

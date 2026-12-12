@@ -1,0 +1,8 @@
+MXCSR denormal flushing disabled n=32 matches stock
+DAZ n=32 matches stock
+FTZ n=32 matches stock
+DAZ + FTZ n=32 matches stock
+MXCSR denormal flushing disabled n=128 matches stock
+DAZ n=128 matches stock
+FTZ n=128 matches stock
+DAZ + FTZ n=128 matches stock
