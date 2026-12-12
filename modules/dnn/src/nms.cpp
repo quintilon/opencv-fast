@@ -10,7 +10,6 @@
 
 #include <opencv2/imgproc.hpp>
 #include <opencv2/geometry/2d.hpp>
-#include <cfenv>
 
 namespace cv { namespace dnn {
 CV__DNN_INLINE_NS_BEGIN
@@ -328,8 +327,7 @@ void softNMSBoxes(const std::vector<Rect>& bboxes,
         // At a zero cutoff a fully suppressed tail is still returned, in index
         // order. Check the bits because DAZ can make subnormals compare equal
         // to zero even though a later multiplication would change their bits.
-        // Downward rounding can give 1 - 1 a negative zero sign.
-        if (canFilter && bscore == 0.f && std::fegetround() == FE_TONEAREST)
+        if (canFilter && bscore == 0.f)
         {
             auto begin = candidates.begin() + start;
             const auto isZero = [](const SoftNMSCandidate& c)
@@ -338,7 +336,10 @@ void softNMSBoxes(const std::vector<Rect>& bboxes,
                 value.f = c.score;
                 return (value.u << 1) == 0;
             };
-            if (std::all_of(begin, candidates.end(), isZero))
+            // Probe the actual arithmetic unit. Downward rounding can make
+            // 1 - 1 negative zero and flip signs during linear decay.
+            const volatile float one = 1.f;
+            if ((!linear || !std::signbit(one - 1.f)) && std::all_of(begin, candidates.end(), isZero))
             {
                 const size_t count = std::min(top_k - indices.size(), candidates.size() - start);
                 std::partial_sort(begin, begin + count, candidates.end(),
