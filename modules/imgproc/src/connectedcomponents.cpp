@@ -47,7 +47,7 @@
 //M*/
 //
 #include "precomp.hpp"
-#include "connectedcomponents_background.hpp"
+#include <cstring>
 #include <vector>
 
 namespace cv{
@@ -70,6 +70,9 @@ namespace cv{
             CV_UNUSED(r);
             CV_UNUSED(c);
             CV_UNUSED(l);
+        }
+
+        void setBackgroundStats(const Mat& /*img*/){
         }
 
         void finish(){
@@ -144,6 +147,92 @@ namespace cv{
             integral.y += r;
         }
 
+        // Spaghetti accumulates only foreground statistics during its second scan.
+        void setBackgroundStats(const Mat& img)
+        {
+            const uint64 width = img.cols, height = img.rows;
+            uint64 area = width * height;
+            Point2ui64 sum(0, 0);
+            const bool useForegroundTotals = area <= INT_MAX;
+            if (useForegroundTotals)
+            {
+                // Subtract the foreground from the area and first moments of the whole image.
+                sum.x = width * (width - 1) / 2 * height;
+                sum.y = height * (height - 1) / 2 * width;
+                for (int l = 1; l < statsv.rows; ++l)
+                {
+                    area -= statsv.ptr<int>(l)[CC_STAT_AREA];
+                    sum.x -= integrals[l].x;
+                    sum.y -= integrals[l].y;
+                }
+                if (area == 0)
+                    return;
+            }
+
+            // Return the first background column in [0, end), or end if there is none.
+            const auto firstZero = [](const uchar* row, int end)
+            {
+                const uchar* p = static_cast<const uchar*>(std::memchr(row, 0, end));
+                return p ? static_cast<int>(p - row) : end;
+            };
+
+            // Seed both horizontal bounds from the first and last rows containing a zero.
+            int top = 0, bottom = img.rows - 1;
+            int left = firstZero(img.ptr(top), img.cols);
+            while (left == img.cols && top < bottom)
+                left = firstZero(img.ptr(++top), img.cols);
+            if (left == img.cols)
+                return;
+            int right = firstZero(img.ptr(bottom), img.cols);
+            while (right == img.cols)
+                right = firstZero(img.ptr(--bottom), img.cols);
+            if (left > right)
+                std::swap(left, right);
+            if (img.ptr(bottom)[img.cols - 1] == 0)
+                right = img.cols - 1;
+
+            // Only search outside the known bounds.
+            for (int r = top; r <= bottom && (left > 0 || right < img.cols - 1); ++r)
+            {
+                const uchar* row = img.ptr(r);
+                left = firstZero(row, left);
+                if (std::memchr(row + right + 1, 0, img.cols - right - 1))
+                {
+                    right = img.cols - 1;
+                    while (row[right] != 0)
+                        --right;
+                }
+            }
+
+            if (!useForegroundTotals)
+            {
+                // A foreground area can overflow its signed counter. Count zeros directly.
+                area = 0;
+                for (int r = top; r <= bottom; ++r)
+                {
+                    const uchar* row = img.ptr(r);
+                    for (int c = left; c <= right; ++c)
+                    {
+                        if (row[c] == 0)
+                        {
+                            ++area;
+                            sum.x += c;
+                            sum.y += r;
+                        }
+                    }
+                }
+            }
+
+            // finish() converts inclusive maxima to width and height for all labels.
+            int* stats = statsv.ptr<int>(0);
+            stats[CC_STAT_LEFT] = left;
+            stats[CC_STAT_TOP] = top;
+            stats[CC_STAT_WIDTH] = right;
+            stats[CC_STAT_HEIGHT] = bottom;
+            reinterpret_cast<unsigned*>(stats)[CC_STAT_AREA] = static_cast<unsigned>(area);
+            integrals[0] = sum;
+        }
+
         void finish(){
             for (int l = 0; l < statsv.rows; ++l){
                 int *row =& statsv.at<int>(l, 0);
@@ -196,63 +285,6 @@ namespace cv{
             }
         }
     };
-
-    static inline void finishSpaghettiStats(const cv::Mat&, NoOp&)
-    {
-    }
-
-    static inline void finishSpaghettiStats(const cv::Mat& img, CCStatsOp& sop)
-    {
-        const uint64 width = img.cols, height = img.rows;
-        uint64 area = width * height;
-        Point2ui64 sum(0, 0);
-        const bool useForegroundTotals = area <= INT_MAX;
-        if (useForegroundTotals)
-        {
-            // The labeled foreground and the background partition the image rectangle.
-            sum.x = (width * (width - 1) / 2) * height;
-            sum.y = (height * (height - 1) / 2) * width;
-            for (int label = 1; label < sop.statsv.rows; ++label)
-            {
-                area -= static_cast<unsigned>(sop.statsv.ptr<int>(label)[CC_STAT_AREA]);
-                sum.x -= sop.integrals[label].x;
-                sum.y -= sop.integrals[label].y;
-            }
-        }
-
-        const Rect bounds = area == 0 ? Rect() : backgroundBounds(img);
-        if (!bounds.empty())
-        {
-            if (!useForegroundTotals)
-            {
-                // Foreground areas may exceed the range of their 32-bit counters.
-                area = 0;
-                for (int r = bounds.y; r < bounds.y + bounds.height; ++r)
-                {
-                    const uchar* row = img.ptr<uchar>(r);
-                    for (int c = bounds.x; c < bounds.x + bounds.width; ++c)
-                    {
-                        if (row[c] == 0)
-                        {
-                            ++area;
-                            sum.x += c;
-                            sum.y += r;
-                        }
-                    }
-                }
-            }
-
-            int* row = sop.statsv.ptr<int>(0);
-            row[CC_STAT_LEFT] = bounds.x;
-            row[CC_STAT_TOP] = bounds.y;
-            row[CC_STAT_WIDTH] = bounds.x + bounds.width - 1;
-            row[CC_STAT_HEIGHT] = bounds.y + bounds.height - 1;
-            reinterpret_cast<unsigned*>(row)[CC_STAT_AREA] = static_cast<unsigned>(area);
-            sop.integrals[0] = sum;
-        }
-
-        sop.finish();
-    }
 
     //Find the root of the tree of node i
     template<typename LabelT>
@@ -1174,7 +1206,8 @@ namespace cv{
             cv::parallel_for_(range2, SecondScan(img, imgLabels, P.data(), sop, sopArray.data(), nLabels), nParallelStripes);
 
             StatsOp::mergeStats(imgLabels, sopArray.data(), sop, nLabels);
-            finishSpaghettiStats(img, sop);
+            sop.setBackgroundStats(img);
+            sop.finish();
 
             return nLabels;
         }
@@ -1514,7 +1547,8 @@ namespace cv{
                 }
             }
 
-            finishSpaghettiStats(img, sop);
+            sop.setBackgroundStats(img);
+            sop.finish();
             return nLabels;
         }//End function LabelingBolelli operator()
     };//End struct LabelingBolelli

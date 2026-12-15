@@ -41,7 +41,6 @@
 //M*/
 
 #include "test_precomp.hpp"
-#include "../src/connectedcomponents_background.hpp"
 
 namespace opencv_test {
 namespace {
@@ -878,21 +877,10 @@ TEST(Imgproc_ConnectedComponents, empty_input_29854)
     }
 }
 
-TEST(Imgproc_ConnectedComponents, spaghetti_background_bounds_stay_inside_mask)
-{
-    // A search requested for an all-foreground ROI must ignore zeros in the parent.
-    Mat1b parent(5, 7, uchar(0));
-    Mat1b mask = parent(Rect(1, 1, 4, 3));
-    mask.setTo(255);
-    EXPECT_EQ(Rect(), cv::connectedcomponents::backgroundBounds(mask));
-
-    mask(2, 3) = 0;
-    EXPECT_EQ(Rect(3, 2, 1, 1), cv::connectedcomponents::backgroundBounds(mask));
-}
-
 TEST(Imgproc_ConnectedComponents, spaghetti_background_stats)
 {
-    Mat1b parent(71, 145, uchar(1));
+    // Zeros outside the ROI must not contribute to the background.
+    Mat1b parent(71, 145, uchar(0));
     Mat1b mask = parent(Rect(3, 2, 129, 65));
 
     for (int threads : {1, 4})
@@ -905,11 +893,21 @@ TEST(Imgproc_ConnectedComponents, spaghetti_background_stats)
         ASSERT_EQ(2, connectedComponentsWithStats(mask, labels, stats, centroids, 8, CV_32S, CCL_SPAGHETTI));
         EXPECT_EQ(0, stats.at<int>(0, CC_STAT_AREA));
         EXPECT_EQ(-1, stats.at<int>(0, CC_STAT_LEFT));
+        EXPECT_EQ(-1, stats.at<int>(0, CC_STAT_TOP));
         EXPECT_EQ(0, stats.at<int>(0, CC_STAT_WIDTH));
         EXPECT_EQ(0, stats.at<int>(0, CC_STAT_HEIGHT));
         EXPECT_TRUE(cvIsNaN(centroids.at<double>(0, 0)));
         EXPECT_TRUE(cvIsNaN(centroids.at<double>(0, 1)));
 
+        mask(64, 128) = 0;
+        ASSERT_EQ(2, connectedComponentsWithStats(mask, labels, stats, centroids, 8, CV_32S, CCL_SPAGHETTI));
+        EXPECT_EQ(1, stats.at<int>(0, CC_STAT_AREA));
+        EXPECT_EQ(128, stats.at<int>(0, CC_STAT_LEFT));
+        EXPECT_EQ(64, stats.at<int>(0, CC_STAT_TOP));
+        EXPECT_EQ(1, stats.at<int>(0, CC_STAT_WIDTH));
+        EXPECT_EQ(1, stats.at<int>(0, CC_STAT_HEIGHT));
+
+        mask(64, 128) = 1;
         mask(7, 11) = mask(53, 60) = mask(21, 3) = mask(35, 91) = 0;
         ASSERT_EQ(2, connectedComponentsWithStats(mask, labels, stats, centroids, 8, CV_32S, CCL_SPAGHETTI));
         EXPECT_EQ(4, stats.at<int>(0, CC_STAT_AREA));
