@@ -906,6 +906,8 @@ TEST(Imgproc_ConnectedComponents, spaghetti_background_stats)
         EXPECT_EQ(64, stats.at<int>(0, CC_STAT_TOP));
         EXPECT_EQ(1, stats.at<int>(0, CC_STAT_WIDTH));
         EXPECT_EQ(1, stats.at<int>(0, CC_STAT_HEIGHT));
+        EXPECT_EQ(128., centroids.at<double>(0, 0));
+        EXPECT_EQ(64., centroids.at<double>(0, 1));
 
         mask(64, 128) = 1;
         mask(7, 11) = mask(53, 60) = mask(21, 3) = mask(35, 91) = 0;

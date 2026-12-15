@@ -165,8 +165,13 @@ namespace cv{
                     sum.x -= integrals[l].x;
                     sum.y -= integrals[l].y;
                 }
-                if (area == 0)
+                if (area <= 1)
+                {
+                    // For a single background pixel, the coordinate sums are its position.
+                    if (area == 1)
+                        (*this)(static_cast<int>(sum.y), static_cast<int>(sum.x), 0);
                     return;
+                }
             }
 
             // Return the first background column in [0, end), or end if there is none.
