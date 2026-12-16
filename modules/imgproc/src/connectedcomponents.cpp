@@ -71,10 +71,7 @@ namespace cv{
             CV_UNUSED(l);
         }
 
-        void setFullStripe(int /*width*/, const Range& /*rows*/){
-        }
-
-        void setBackgroundStats(const Mat& /*img*/){
+        void setRemainingStats(const Mat& /*img*/, const Range& /*rows*/, int /*label*/){
         }
 
         void finish(){
@@ -156,51 +153,50 @@ namespace cv{
             integral.y += r;
         }
 
-        void setFullStripe(uint64 width, const Range& rows)
+        // Recover the skipped label by subtracting the other labels from the
+        // rectangle totals. All coordinates, including stripe sums, are absolute.
+        void setRemainingStats(const Mat& img, const Range& rows, int label)
         {
-            const uint64 height = rows.size();
-            int* stats = statsv.ptr<int>(1);
-            stats[CC_STAT_LEFT] = 0;
-            stats[CC_STAT_TOP] = rows.start;
-            stats[CC_STAT_WIDTH] = static_cast<int>(width) - 1;
-            stats[CC_STAT_HEIGHT] = rows.end - 1;
-            areaOf(stats) = static_cast<unsigned>(width * height);
-            integrals[1] = Point2ui64(width * (width - 1) / 2 * height,
-                                      (uint64(rows.start) + rows.end - 1) * height / 2 * width);
-        }
-
-        // Spaghetti accumulates only foreground statistics during its second scan.
-        void setBackgroundStats(const Mat& img)
-        {
-            const uint64 width = img.cols, height = img.rows;
+            const uint64 width = img.cols, height = rows.size();
             uint64 area = width * height;
-            Point2ui64 sum(width * (width - 1) / 2 * height, height * (height - 1) / 2 * width);
-            for (int l = 1; l < statsv.rows; ++l)
+            Point2ui64 sum(width * (width - 1) / 2 * height,
+                           (uint64(rows.start) + rows.end - 1) * height / 2 * width);
+            for (int l = 0; l < statsv.rows; ++l)
             {
+                if (l == label)
+                    continue;
                 area -= areaOf(statsv.ptr<int>(l));
                 sum.x -= integrals[l].x;
                 sum.y -= integrals[l].y;
             }
-            if (area <= 1)
+
+            // All background pixels may already have been counted in dense stripes.
+            int* stats = statsv.ptr<int>(label);
+            if (area == areaOf(stats))
+                return;
+            if (area == 1)
             {
-                // For a single background pixel its coordinate sums give its position.
-                if (area == 1)
-                    (*this)(static_cast<int>(sum.y), static_cast<int>(sum.x), 0);
+                (*this)(static_cast<int>(sum.y), static_cast<int>(sum.x), label);
                 return;
             }
 
-            // Two background pixels in opposite corners establish all four bounds.
-            Rect bounds(0, 0, img.cols, img.rows);
-            if (img.ptr(0)[0] || img.ptr(img.rows - 1)[img.cols - 1])
-                bounds = boundingRect(img == 0);
+            Rect bounds(0, 0, img.cols, rows.size());
+            // Opposite corners belonging to this label establish all four bounds.
+            const bool foreground = label != 0;
+            if (bool(img.ptr(rows.start)[0]) != foreground ||
+                bool(img.ptr(rows.end - 1)[img.cols - 1]) != foreground)
+            {
+                const Mat stripe = img.rowRange(rows);
+                bounds = label ? boundingRect(stripe.reinterpret(CV_8U)) : boundingRect(stripe == 0);
+            }
+            bounds.y += rows.start;
             // finish() converts inclusive maxima to width and height.
-            int* stats = statsv.ptr<int>(0);
             stats[CC_STAT_LEFT] = bounds.x;
             stats[CC_STAT_TOP] = bounds.y;
             stats[CC_STAT_WIDTH] = bounds.x + bounds.width - 1;
             stats[CC_STAT_HEIGHT] = bounds.y + bounds.height - 1;
             areaOf(stats) = static_cast<unsigned>(area);
-            integrals[0] = sum;
+            integrals[label] = sum;
         }
 
         void finish(){
@@ -365,14 +361,34 @@ namespace cv{
     static void spaghettiSecondScan(const Mat& img, Mat& imgLabels, const Range& rows,
                                     const LabelT* P, StatsOp& sop, int nLabels)
     {
-        // With one foreground component, every pixel in a full stripe has label 1.
-        const int width = img.cols;
-        if (nLabels == 2 && img.ptr(rows.start)[0] && img.ptr(rows.end - 1)[width - 1] &&
-            rows.size() <= INT_MAX / width && countNonZero(img.rowRange(rows)) == width * rows.size())
+        // For a single foreground component the input already determines every
+        // label. Count the background directly when it is the smaller set.
+        const uint64 area = uint64(img.cols) * rows.size();
+        if (nLabels == 2 && area <= INT_MAX &&
+            (img.ptr(rows.start)[0] || img.ptr(rows.end - 1)[img.cols - 1]))
         {
-            imgLabels.rowRange(rows).setTo(1);
-            sop.setFullStripe(width, rows);
-            return;
+            const int foreground = countNonZero(img.rowRange(rows));
+            if (foreground > static_cast<int>(area / 2))
+            {
+                if (foreground == static_cast<int>(area))
+                    imgLabels.rowRange(rows).setTo(1);
+                else
+                {
+                    for (int r = rows.start; r < rows.end; ++r)
+                    {
+                        const PixelT* src = img.ptr<PixelT>(r);
+                        LabelT* dst = imgLabels.ptr<LabelT>(r);
+                        for (int c = 0; c < img.cols; ++c)
+                        {
+                            dst[c] = src[c] != 0;
+                            if (!src[c])
+                                sop(r, c, 0);
+                        }
+                    }
+                }
+                sop.setRemainingStats(img, rows, 1);
+                return;
+            }
         }
 
         const int e_rows = rows.end & -2;
@@ -842,7 +858,7 @@ namespace cv{
             cv::parallel_for_(range2, SecondScan(img, imgLabels, P.data(), sop, sopArray.data(), nLabels), nParallelStripes);
 
             StatsOp::mergeStats(imgLabels, sopArray.data(), sop, nLabels);
-            sop.setBackgroundStats(img);
+            sop.setRemainingStats(img, Range(0, h), 0);
             sop.finish();
 
             return nLabels;
@@ -1059,7 +1075,7 @@ namespace cv{
             sop.init(nLabels);
 
             spaghettiSecondScan<PixelT>(img, imgLabels, Range(0, h), P, sop, nLabels);
-            sop.setBackgroundStats(img);
+            sop.setRemainingStats(img, Range(0, h), 0);
             sop.finish();
             return nLabels;
         }//End function LabelingBolelli operator()
