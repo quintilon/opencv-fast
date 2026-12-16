@@ -47,6 +47,7 @@
 //M*/
 //
 #include "precomp.hpp"
+#include <type_traits>
 #include <vector>
 
 namespace cv{
@@ -364,26 +365,28 @@ namespace cv{
         // For a single foreground component the input already determines every
         // label. Count the background directly when it is the smaller set.
         const uint64 area = uint64(img.cols) * rows.size();
+        // Check a middle row first so sparse components need no full density scan.
         if (nLabels == 2 && area <= INT_MAX &&
-            (img.ptr(rows.start)[0] || img.ptr(rows.end - 1)[img.cols - 1]))
+            countNonZero(img.row(rows.start + rows.size() / 2)) > img.cols / 2)
         {
             const int foreground = countNonZero(img.rowRange(rows));
-            if (foreground > static_cast<int>(area / 2))
+            if (foreground == static_cast<int>(area))
             {
-                if (foreground == static_cast<int>(area))
-                    imgLabels.rowRange(rows).setTo(1);
-                else
+                imgLabels.rowRange(rows).setTo(1);
+                sop.setRemainingStats(img, rows, 1);
+                return;
+            }
+            if (!std::is_same<StatsOp, NoOp>::value && foreground > static_cast<int>(area / 2))
+            {
+                for (int r = rows.start; r < rows.end; ++r)
                 {
-                    for (int r = rows.start; r < rows.end; ++r)
+                    const PixelT* src = img.ptr<PixelT>(r);
+                    LabelT* dst = imgLabels.ptr<LabelT>(r);
+                    for (int c = 0; c < img.cols; ++c)
                     {
-                        const PixelT* src = img.ptr<PixelT>(r);
-                        LabelT* dst = imgLabels.ptr<LabelT>(r);
-                        for (int c = 0; c < img.cols; ++c)
-                        {
-                            dst[c] = src[c] != 0;
-                            if (!src[c])
-                                sop(r, c, 0);
-                        }
+                        dst[c] = src[c] != 0;
+                        if (!src[c])
+                            sop(r, c, 0);
                     }
                 }
                 sop.setRemainingStats(img, rows, 1);
