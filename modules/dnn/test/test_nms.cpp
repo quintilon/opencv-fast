@@ -58,6 +58,37 @@ TEST(NMS, TopKPreservesTieOrder)
     EXPECT_EQ(expected, indices);
 }
 
+TEST(NMS, IntegerSpatialOrder)
+{
+    std::vector<Rect> boxes;
+    std::vector<int> expected;
+    for (int i = 0; i < 96; ++i)
+    {
+        // Interleave disjoint locations in score order and cross both axes.
+        Rect box((i * 37 % 96 - 48) * 17, (i % 3 - 1) * 19, 9, 7);
+        expected.push_back(static_cast<int>(boxes.size()));
+        boxes.push_back(box);
+        boxes.push_back(box + Point(1, 0));
+    }
+    std::vector<float> scores(boxes.size(), 1.f);
+    std::vector<int> result;
+    cv::dnn::NMSBoxes(boxes, scores, 0.f, 0.5f, result);
+    EXPECT_EQ(expected, result);
+
+    // Two empty boxes have stock overlap one even when widely separated.
+    boxes.push_back(Rect(-10000, 0, 0, 2));
+    expected.push_back(static_cast<int>(boxes.size()) - 1);
+    boxes.push_back(Rect(10000, 0, 0, 2));
+    scores.resize(boxes.size(), 1.f);
+    cv::dnn::NMSBoxes(boxes, scores, 0.f, 0.5f, result);
+    EXPECT_EQ(expected, result);
+
+    boxes.clear();
+    scores.clear();
+    cv::dnn::NMSBoxes(boxes, scores, 0.f, 0.5f, result);
+    EXPECT_TRUE(result.empty());
+}
+
 TEST(BatchedNMS, Accuracy)
 {
     //reference results obtained using tf.image.non_max_suppression with iou_threshold=0.5
