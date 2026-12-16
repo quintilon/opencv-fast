@@ -66,7 +66,7 @@ namespace cv{
         }
 
         inline
-        void operator()(int r, int c, int l){
+        void operator()(int r, int c, int l, unsigned = 1, unsigned = 0, unsigned = 0){
             CV_UNUSED(r);
             CV_UNUSED(c);
             CV_UNUSED(l);
@@ -141,17 +141,19 @@ namespace cv{
             return reinterpret_cast<unsigned&>(row[CC_STAT_AREA]);
         }
 
-        inline
-        void operator()(int r, int c, int l){
-            int *row =& statsv.at<int>(l, 0);
-            row[CC_STAT_LEFT] = MIN(row[CC_STAT_LEFT], c);
-            row[CC_STAT_WIDTH] = MAX(row[CC_STAT_WIDTH], c);
-            row[CC_STAT_TOP] = MIN(row[CC_STAT_TOP], r);
-            row[CC_STAT_HEIGHT] = MAX(row[CC_STAT_HEIGHT], r);
-            ++areaOf(row);
-            Point2ui64& integral = integrals[l];
-            integral.x += c;
-            integral.y += r;
+        // A nonempty 2x2 block has one foreground label. The numbers of pixels
+        // in its right column and bottom row give both offsets and bounds.
+        inline void operator()(int r, int c, int l, unsigned count = 1,
+                               unsigned rightCount = 0, unsigned bottomCount = 0)
+        {
+            int* row = statsv.ptr<int>(l);
+            row[CC_STAT_LEFT] = MIN(row[CC_STAT_LEFT], c + (rightCount == count));
+            row[CC_STAT_WIDTH] = MAX(row[CC_STAT_WIDTH], c + (rightCount != 0));
+            row[CC_STAT_TOP] = MIN(row[CC_STAT_TOP], r + (bottomCount == count));
+            row[CC_STAT_HEIGHT] = MAX(row[CC_STAT_HEIGHT], r + (bottomCount != 0));
+            areaOf(row) += count;
+            integrals[l].x += uint64(c) * count + rightCount;
+            integrals[l].y += uint64(r) * count + bottomCount;
         }
 
         // Recover the skipped label by subtracting the other labels from the
@@ -365,9 +367,11 @@ namespace cv{
         // For a single foreground component the input already determines every
         // label. Count the background directly when it is the smaller set.
         const uint64 area = uint64(img.cols) * rows.size();
-        // Check a middle row first so sparse components need no full density scan.
+        // Sample two rows when available. One full row alone cannot establish a majority.
+        const int middle = rows.start + rows.size() / 2;
+        const Range sample(std::max(rows.start, middle - 1), middle + 1);
         if (nLabels == 2 && area <= INT_MAX &&
-            countNonZero(img.row(rows.start + rows.size() / 2)) > img.cols / 2)
+            countNonZero(img.rowRange(sample)) > img.cols * sample.size() / 2)
         {
             const int foreground = countNonZero(img.rowRange(rows));
             if (foreground == static_cast<int>(area))
@@ -410,34 +414,13 @@ namespace cv{
                 LabelT iLabel = img_labels_row[c];
                 if (iLabel > 0) {
                     iLabel = P[iLabel];
-                    if (img_row[c] > 0) {
-                        img_labels_row[c] = iLabel;
-                        sop(r, c, iLabel);
-                    }
-                    else {
-                        img_labels_row[c] = 0;
-                    }
-                    if (img_row[c + 1] > 0) {
-                        img_labels_row[c + 1] = iLabel;
-                        sop(r, c + 1, iLabel);
-                    }
-                    else {
-                        img_labels_row[c + 1] = 0;
-                    }
-                    if (img_row_fol[c] > 0) {
-                        img_labels_row_fol[c] = iLabel;
-                        sop(r + 1, c, iLabel);
-                    }
-                    else {
-                        img_labels_row_fol[c] = 0;
-                    }
-                    if (img_row_fol[c + 1] > 0) {
-                        img_labels_row_fol[c + 1] = iLabel;
-                        sop(r + 1, c + 1, iLabel);
-                    }
-                    else {
-                        img_labels_row_fol[c + 1] = 0;
-                    }
+                    const bool tl = img_row[c] != 0, tr = img_row[c + 1] != 0;
+                    const bool bl = img_row_fol[c] != 0, br = img_row_fol[c + 1] != 0;
+                    img_labels_row[c] = tl ? iLabel : 0;
+                    img_labels_row[c + 1] = tr ? iLabel : 0;
+                    img_labels_row_fol[c] = bl ? iLabel : 0;
+                    img_labels_row_fol[c + 1] = br ? iLabel : 0;
+                    sop(r, c, iLabel, tl + tr + bl + br, tr + br, bl + br);
                 }
                 else {
                     img_labels_row[c] = 0;

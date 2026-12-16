@@ -951,6 +951,32 @@ TEST_P(Imgproc_ConnectedComponents_Threads, spaghetti_background_stats)
     EXPECT_EQ(mask.rows, stats.at<int>(0, CC_STAT_HEIGHT));
 }
 
+TEST_P(Imgproc_ConnectedComponents_Threads, spaghetti_block_stats)
+{
+    setNumThreads(GetParam());
+    // Every nonempty 2x2 pattern is one 8-connected component.
+    for (int pattern = 1; pattern < 16; ++pattern)
+    {
+        SCOPED_TRACE(pattern);
+        Mat1b mask(17, 19, uchar(0));
+        for (int i = 0; i < 4; ++i)
+            if (pattern & (1 << i))
+                mask(10 + i / 2, 6 + i % 2) = 255;
+
+        Mat labels, stats, centroids;
+        ASSERT_EQ(2, connectedComponentsWithStats(mask, labels, stats, centroids, 8, CV_32S, CCL_SPAGHETTI));
+        const Rect bounds = boundingRect(mask);
+        const Moments m = moments(mask, true);
+        EXPECT_EQ(bounds.x, stats.at<int>(1, CC_STAT_LEFT));
+        EXPECT_EQ(bounds.y, stats.at<int>(1, CC_STAT_TOP));
+        EXPECT_EQ(bounds.width, stats.at<int>(1, CC_STAT_WIDTH));
+        EXPECT_EQ(bounds.height, stats.at<int>(1, CC_STAT_HEIGHT));
+        EXPECT_EQ(m.m00, stats.at<int>(1, CC_STAT_AREA));
+        EXPECT_EQ(m.m10 / m.m00, centroids.at<double>(1, 0));
+        EXPECT_EQ(m.m01 / m.m00, centroids.at<double>(1, 1));
+    }
+}
+
 INSTANTIATE_TEST_CASE_P(/**/, Imgproc_ConnectedComponents_Threads, testing::Values(1, 4));
 
 }
