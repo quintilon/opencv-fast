@@ -929,6 +929,18 @@ TEST_P(Imgproc_ConnectedComponents_Threads, spaghetti_background_stats)
     EXPECT_EQ(47, stats.at<int>(0, CC_STAT_HEIGHT));
     EXPECT_EQ(35.5, centroids.at<double>(0, 0));
     EXPECT_EQ(30., centroids.at<double>(0, 1));
+
+    // A single component spans full and partially filled stripes in a strided ROI.
+    mask.setTo(0);
+    mask.rowRange(8, 60).setTo(255);
+    ASSERT_EQ(2, connectedComponentsWithStats(mask, labels, stats, centroids, 8, CV_32S, CCL_SPAGHETTI));
+    EXPECT_EQ(52 * mask.cols, stats.at<int>(1, CC_STAT_AREA));
+    EXPECT_EQ(0, stats.at<int>(1, CC_STAT_LEFT));
+    EXPECT_EQ(8, stats.at<int>(1, CC_STAT_TOP));
+    EXPECT_EQ(mask.cols, stats.at<int>(1, CC_STAT_WIDTH));
+    EXPECT_EQ(52, stats.at<int>(1, CC_STAT_HEIGHT));
+    EXPECT_EQ(64., centroids.at<double>(1, 0));
+    EXPECT_EQ(33.5, centroids.at<double>(1, 1));
 }
 
 INSTANTIATE_TEST_CASE_P(/**/, Imgproc_ConnectedComponents_Threads, testing::Values(1, 4));

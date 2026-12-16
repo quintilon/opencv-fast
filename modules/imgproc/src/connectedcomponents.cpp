@@ -71,6 +71,9 @@ namespace cv{
             CV_UNUSED(l);
         }
 
+        void setFullStripe(int /*width*/, const Range& /*rows*/){
+        }
+
         void setBackgroundStats(const Mat& /*img*/){
         }
 
@@ -151,6 +154,19 @@ namespace cv{
             Point2ui64& integral = integrals[l];
             integral.x += c;
             integral.y += r;
+        }
+
+        void setFullStripe(uint64 width, const Range& rows)
+        {
+            const uint64 height = rows.size();
+            int* stats = statsv.ptr<int>(1);
+            stats[CC_STAT_LEFT] = 0;
+            stats[CC_STAT_TOP] = rows.start;
+            stats[CC_STAT_WIDTH] = static_cast<int>(width) - 1;
+            stats[CC_STAT_HEIGHT] = rows.end - 1;
+            areaOf(stats) = static_cast<unsigned>(width * height);
+            integrals[1] = Point2ui64(width * (width - 1) / 2 * height,
+                                      (uint64(rows.start) + rows.end - 1) * height / 2 * width);
         }
 
         // Spaghetti accumulates only foreground statistics during its second scan.
@@ -563,6 +579,16 @@ namespace cv{
                 if (rowBegin > 0)
                     sop.initElement(nLabels_);
                 sop.setNextLoc(rowEnd);
+
+                // With one foreground component, every pixel in a full stripe has label 1.
+                const int width = img_.cols;
+                if (nLabels_ == 2 && img_.ptr(rowBegin)[0] && img_.ptr(rowEnd - 1)[width - 1] &&
+                    range.size() <= INT_MAX / width && countNonZero(img_.rowRange(range)) == width * range.size())
+                {
+                    imgLabels_.rowRange(range).setTo(1);
+                    sop.setFullStripe(width, range);
+                    return;
+                }
 
                 if (imgLabels_.rows & 1) {
                     if (imgLabels_.cols & 1) {
