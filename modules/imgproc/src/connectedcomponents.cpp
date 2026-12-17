@@ -47,6 +47,7 @@
 //M*/
 //
 #include "precomp.hpp"
+#include <cstring>
 #include <type_traits>
 #include <vector>
 
@@ -173,25 +174,21 @@ namespace cv{
                 sum.y -= integrals[l].y;
             }
 
-            // All background pixels may already have been counted in dense stripes.
+            // Dense stripes and mixed vertical pairs may cover the entire background.
             int* stats = statsv.ptr<int>(label);
             if (area == areaOf(stats))
                 return;
-            if (area == 1)
-            {
-                (*this)(static_cast<int>(sum.y), static_cast<int>(sum.x), label);
-                return;
-            }
 
-            Rect bounds(0, 0, img.cols, rows.size());
-            // Opposite corners belonging to this label establish all four bounds.
-            const bool foreground = label != 0;
-            if (bool(img.ptr(rows.start)[0]) != foreground ||
-                bool(img.ptr(rows.end - 1)[img.cols - 1]) != foreground)
-            {
-                const Mat stripe = img.rowRange(rows);
-                bounds = label ? boundingRect(stripe.reinterpret(CV_8U)) : boundingRect(stripe == 0);
-            }
+            const Mat stripe = img.rowRange(rows).reinterpret(CV_8U);
+            Rect bounds(0, 0, stripe.cols, stripe.rows);
+            // The bounds cover the stripe exactly when every edge contains
+            // this label. A byte in [1, 255] belongs to the foreground.
+            const auto missesLabel = [label](const Mat& edge) {
+                return label ? !hasNonZero(edge) : checkRange(edge, true, nullptr, 1);
+            };
+            if (missesLabel(stripe.row(0)) || missesLabel(stripe.row(stripe.rows - 1)) ||
+                missesLabel(stripe.col(0)) || missesLabel(stripe.col(stripe.cols - 1)))
+                bounds = label ? boundingRect(stripe) : boundingRect(stripe == 0);
             bounds.y += rows.start;
             // finish() converts inclusive maxima to width and height.
             stats[CC_STAT_LEFT] = bounds.x;
@@ -364,6 +361,12 @@ namespace cv{
     static void spaghettiSecondScan(const Mat& img, Mat& imgLabels, const Range& rows,
                                     const LabelT* P, StatsOp& sop, int nLabels)
     {
+        if (nLabels == 1)
+        {
+            imgLabels.rowRange(rows).setZero();
+            return;
+        }
+
         // For a single foreground component the input already determines every
         // label. Count the background directly when it is the smaller set.
         const uint64 area = uint64(img.cols) * rows.size();
@@ -376,7 +379,10 @@ namespace cv{
             const int foreground = countNonZero(img.rowRange(rows));
             if (foreground == static_cast<int>(area))
             {
-                imgLabels.rowRange(rows).setTo(1);
+                if (imgLabels.isContinuous())
+                    std::fill_n(imgLabels.ptr<LabelT>(rows.start), foreground, LabelT(1));
+                else
+                    imgLabels.rowRange(rows).setTo(1);
                 sop.setRemainingStats(img, rows, 1);
                 return;
             }
@@ -388,9 +394,13 @@ namespace cv{
                     LabelT* dst = imgLabels.ptr<LabelT>(r);
                     for (int c = 0; c < img.cols; ++c)
                     {
-                        dst[c] = src[c] != 0;
-                        if (!src[c])
+                        if (src[c])
+                            dst[c] = 1;
+                        else
+                        {
+                            dst[c] = 0;
                             sop(r, c, 0);
+                        }
                     }
                 }
                 sop.setRemainingStats(img, rows, 1);
@@ -420,7 +430,7 @@ namespace cv{
                     img_labels_row[c + 1] = tr ? iLabel : 0;
                     img_labels_row_fol[c] = bl ? iLabel : 0;
                     img_labels_row_fol[c + 1] = br ? iLabel : 0;
-                    sop(r, c, iLabel, tl + tr + bl + br, tr + br, bl + br);
+                    sop(r, c, iLabel, (tl + tr) + (bl + br), tr + br, bl + br);
                 }
                 else {
                     img_labels_row[c] = 0;
@@ -429,78 +439,49 @@ namespace cv{
                     img_labels_row_fol[c + 1] = 0;
                 }
             }
-            // Last column if the number of columns is odd
+            // Record both labels in a mixed vertical pair. This avoids
+            // revisiting a strided column to find the background bounds.
             if (o_cols) {
-                LabelT iLabel = img_labels_row[c];
-                if (iLabel > 0) {
-                    iLabel = P[iLabel];
-                    if (img_row[c] > 0) {
-                        img_labels_row[c] = iLabel;
-                        sop(r, c, iLabel);
-                    }
-                    else {
-                        img_labels_row[c] = 0;
-                    }
-                    if (img_row_fol[c] > 0) {
-                        img_labels_row_fol[c] = iLabel;
-                        sop(r + 1, c, iLabel);
-                    }
-                    else {
-                        img_labels_row_fol[c] = 0;
-                    }
-                }
-                else {
-                    img_labels_row[c] = 0;
+                if (!img_labels_row[c]) {
                     img_labels_row_fol[c] = 0;
+                    continue;
+                }
+                const LabelT label = P[img_labels_row[c]];
+                img_labels_row[c] = img_row[c] ? label : 0;
+                img_labels_row_fol[c] = img_row_fol[c] ? label : 0;
+                if (img_labels_row[c] == img_labels_row_fol[c])
+                    sop(r, c, label, 2, 0, 1);
+                else {
+                    sop(r, c, img_labels_row[c]);
+                    sop(r + 1, c, img_labels_row_fol[c]);
                 }
             }
         }
-        // Last row if the number of rows is odd
+        // The last row is contiguous. Count foreground once per pair,
+        // as in the main loop, and leave the background to setRemainingStats().
         if (o_rows) {
-            // Get rows pointer
-            const PixelT * const img_row = img.ptr<PixelT>(r);
-            LabelT * const img_labels_row = imgLabels.ptr<LabelT>(r);
+            const PixelT* src = img.ptr<PixelT>(r);
+            LabelT* dst = imgLabels.ptr<LabelT>(r);
             int c = 0;
             for (; c < e_cols; c += 2) {
-                LabelT iLabel = img_labels_row[c];
-                if (iLabel > 0) {
-                    iLabel = P[iLabel];
-                    if (img_row[c] > 0) {
-                        img_labels_row[c] = iLabel;
-                        sop(r, c, iLabel);
-                    }
-                    else {
-                        img_labels_row[c] = 0;
-                    }
-                    if (img_row[c + 1] > 0) {
-                        img_labels_row[c + 1] = iLabel;
-                        sop(r, c + 1, iLabel);
-                    }
-                    else {
-                        img_labels_row[c + 1] = 0;
-                    }
+                const LabelT label = dst[c];
+                if (label) {
+                    const LabelT resolved = P[label];
+                    const bool left = src[c] != 0, right = src[c + 1] != 0;
+                    dst[c] = left ? resolved : 0;
+                    dst[c + 1] = right ? resolved : 0;
+                    if (left && right)
+                        sop(r, c, resolved, 2, 1, 0);
+                    else
+                        sop(r, c + right, resolved);
                 }
                 else {
-                    img_labels_row[c] = 0;
-                    img_labels_row[c + 1] = 0;
+                    dst[c] = dst[c + 1] = 0;
                 }
             }
-            // Last column if the number of columns is odd
-            if (o_cols) {
-                LabelT iLabel = img_labels_row[c];
-                if (iLabel > 0) {
-                    iLabel = P[iLabel];
-                    if (img_row[c] > 0) {
-                        img_labels_row[c] = iLabel;
-                        sop(r, c, iLabel);
-                    }
-                    else {
-                        img_labels_row[c] = 0;
-                    }
-                }
-                else {
-                    img_labels_row[c] = 0;
-                }
+            if (o_cols && dst[c]) {
+                dst[c] = P[dst[c]];
+                sop(r, c, dst[c]);
             }
         }
     }
@@ -864,6 +845,16 @@ namespace cv{
 
             const int h = img.rows;
             const int w = img.cols;
+
+            // No provisional labels are needed when the mask has no zero byte.
+            if (img.isContinuous() && imgLabels.isContinuous() && !std::memchr(img.data, 0, img.total()))
+            {
+                std::fill_n(imgLabels.ptr<LabelT>(), img.total(), LabelT(1));
+                sop.init(2);
+                sop.setRemainingStats(img, Range(0, h), 1);
+                sop.finish();
+                return 2;
+            }
 
             const int e_rows = h & -2;
             const bool o_rows = h % 2 == 1;
